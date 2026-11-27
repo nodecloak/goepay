@@ -181,7 +181,11 @@ onBeforeUnmount(() => controller?.abort());
       <p v-if="newUseAllowed === false" class="muted" role="note">
         批量代付功能已关闭，仍可查询原批次和取消未发送项目。
       </p>
-      <DataTable :columns="columns" :items="rows" />
+      <DataTable
+        :columns="columns"
+        :items="rows"
+        :stacked="client.area === 'merchant'"
+      />
       <div class="toolbar-actions">
         <button :disabled="loading || busy" @click="action('query')">
           查询已发送项目

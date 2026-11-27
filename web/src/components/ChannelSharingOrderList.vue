@@ -1071,6 +1071,11 @@ onBeforeUnmount(() => {
     <KitFilterBar
       label="筛选分账记录"
       :loading="loading"
+      :extra-count="
+        area === 'merchant'
+          ? [ruleId, fromDate, toDate].filter(Boolean).length
+          : 0
+      "
       @query="onQuery"
       @reset="onReset"
     >

@@ -34,6 +34,7 @@ const loading = ref(false),
   info = ref<Record<string, unknown>>({}),
   profile = ref({ name: "", email: "", phone: "" });
 const payStatus = ref<unknown>(null);
+const profileReady = ref(false);
 const hasPassword = ref<boolean | null>(null),
   passwordOpen = ref(false),
   passwordUncertain = ref(false),
@@ -227,6 +228,8 @@ async function load(): Promise<boolean> {
     );
     if (!current()) return false;
     if (props.section === "profile") {
+      if (typeof data?.name !== "string")
+        throw Error("账户资料读取不完整，请刷新页面后重试。");
       profile.value = {
         name: String(data.name ?? ""),
         email: String(data.email ?? ""),
@@ -247,6 +250,7 @@ async function load(): Promise<boolean> {
             ? data.registration_time_known
             : null,
       };
+      profileReady.value = true;
     } else {
       if (!data || typeof data !== "object" || Array.isArray(data))
         throw Error("接口接入信息响应无效");
@@ -262,7 +266,7 @@ async function load(): Promise<boolean> {
   }
 }
 async function saveProfile() {
-  if (busy.value) return;
+  if (busy.value || !profileReady.value) return;
   const source = startAction("profile");
   error.value = "";
   notice.value = "";
@@ -420,6 +424,7 @@ watch(
     ++loadEpoch;
     info.value = {};
     profile.value = { name: "", email: "", phone: "" };
+    profileReady.value = false;
     profileFacts.value = { uid: "", addtime: "", known: null };
     payStatus.value = null;
     hasPassword.value = null;
@@ -474,7 +479,7 @@ onBeforeUnmount(() => {
     </div>
     <template v-else-if="section === 'profile' || section === 'security'"
       ><section
-        v-if="section === 'profile'"
+        v-if="section === 'profile' && profileReady"
         class="panel account-section"
         aria-label="账户资料"
       >
@@ -562,6 +567,7 @@ onBeforeUnmount(() => {
                 required
                 :maxlength="100"
                 autocomplete="organization"
+                :disabled="busy"
             /></KitField>
             <KitField label="联系手机"
               ><KitInput
@@ -569,6 +575,7 @@ onBeforeUnmount(() => {
                 :maxlength="21"
                 inputmode="tel"
                 autocomplete="tel"
+                :disabled="busy"
                 placeholder="选填，5 至 20 位数字，支持前缀 +"
             /></KitField>
             <div class="account-kit-actions">

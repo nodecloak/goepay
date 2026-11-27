@@ -41,6 +41,7 @@ const loading = ref(false),
   action = ref(""),
   uncertain = ref(false),
   issuedURL = ref(""),
+  showURL = ref(false),
   inviteCursor = ref("0"),
   rewardCursor = ref("0"),
   inviteNext = ref(""),
@@ -65,6 +66,7 @@ function reset() {
   action.value = "";
   uncertain.value = false;
   issuedURL.value = "";
+  showURL.value = false;
   inviteCursor.value = "0";
   rewardCursor.value = "0";
   inviteNext.value = "";
@@ -101,6 +103,7 @@ async function load() {
   controller = c;
   loading.value = true;
   issuedURL.value = "";
+  showURL.value = false;
   action.value = "";
   error.value = "";
   summary.value = null;
@@ -185,6 +188,7 @@ async function changeToken() {
   action.value = "";
   busy.value = true;
   issuedURL.value = "";
+  showURL.value = false;
   error.value = "";
   notice.value = "";
   try {
@@ -226,7 +230,7 @@ async function copy() {
     await navigator.clipboard.writeText(issuedURL.value);
     notice.value = "推广链接已复制。仅向您希望邀请的注册人分享。";
   } catch {
-    error.value = "剪贴板不可用，可选择本次链接并手动复制。";
+    error.value = "剪贴板不可用。请选择“显示链接”，再手动复制。";
   }
 }
 onMounted(load);
@@ -289,20 +293,14 @@ onBeforeUnmount(() => {
           <button
             type="button"
             :disabled="busy || loading || uncertain"
-            @click="
-              action = 'rotate';
-              issuedURL = '';
-            "
+            @click="action = 'rotate'"
           >
             发行或轮换推广令牌</button
           ><button
             v-if="token.enabled"
             type="button"
             :disabled="busy || loading || uncertain"
-            @click="
-              action = 'revoke';
-              issuedURL = '';
-            "
+            @click="action = 'revoke'"
           >
             撤销推广令牌
           </button>
@@ -335,13 +333,20 @@ onBeforeUnmount(() => {
         <div v-if="issuedURL" class="referral-secret">
           <label
             >本次推广链接<input
-              type="password"
+              :type="showURL ? 'text' : 'password'"
               readonly
               :value="issuedURL"
               autocomplete="off"
           /></label>
           <div class="referral-actions">
             <button type="button" @click="copy">复制本次推广链接</button>
+            <button
+              type="button"
+              :aria-pressed="showURL"
+              @click="showURL = !showURL"
+            >
+              {{ showURL ? "隐藏链接" : "显示链接" }}
+            </button>
             <button type="button" @click="issuedURL = ''">清除本次链接</button>
           </div>
         </div>
@@ -557,7 +562,12 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 .referral-stats {
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 1380px) {
+  .referral-stats {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 .referral-stats .stat {
   min-height: 0;
@@ -589,6 +599,18 @@ onBeforeUnmount(() => {
   color: var(--ink-muted);
 }
 @media (max-width: 600px) {
+  .referral-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .referral-stats .stat {
+    padding: var(--space-3);
+  }
+  .referral-stats dd {
+    margin-block-start: var(--space-1);
+    font-size: 19px;
+    overflow-wrap: anywhere;
+  }
   .referral-actions > button {
     min-height: 44px;
   }

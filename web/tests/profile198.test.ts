@@ -80,9 +80,11 @@ it("clears the previous account profile before a replacement session fails to lo
   });
   await w.setProps({ client: replacement });
   await flushPromises();
-  expect(
-    w.get<HTMLInputElement>('input[autocomplete="organization"]').element.value,
-  ).toBe("");
+  expect(w.find('form[aria-label="编辑商户资料"]').exists()).toBe(false);
+  expect(w.get('[role="alert"]').text()).toContain(
+    "synthetic account source unavailable",
+  );
+  expect(replacement.request).toHaveBeenCalledTimes(1);
   expect(w.text()).not.toContain("9007199254740993");
   expect(w.text()).not.toContain("2020-01-02 11:04:05");
 });

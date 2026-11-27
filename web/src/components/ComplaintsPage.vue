@@ -131,26 +131,37 @@ function listQuery(): string {
   return filterQuery(q).toString();
 }
 
+let listRead: AbortController | undefined;
 async function loadList() {
   if (view.value !== "list") return;
+  listRead?.abort();
+  const read = new AbortController();
+  listRead = read;
   loading.value = true;
   error.value = "";
   try {
-    const res = await fetchComplaints(props.client, listQuery());
+    const res = await fetchComplaints(props.client, listQuery(), read.signal);
+    if (read.signal.aborted) return;
     rows.value = res.items;
     total.value = res.total;
     loaded.value = true;
     featureDisabled.value = false;
     // Summary banner (今日/昨日), best-effort; absence never blocks the list.
     try {
-      listSummary.value = await fetchComplaintSummary(props.client);
+      const summary = await fetchComplaintSummary(props.client, read.signal);
+      if (!read.signal.aborted) listSummary.value = summary;
     } catch {
-      listSummary.value = null;
+      if (!read.signal.aborted) listSummary.value = null;
     }
   } catch (e) {
-    readFailure(e, "读取投诉记录失败");
+    if (!read.signal.aborted) {
+      rows.value = [];
+      total.value = 0;
+      listSummary.value = null;
+      readFailure(e, "读取投诉记录失败");
+    }
   } finally {
-    loading.value = false;
+    if (listRead === read) loading.value = false;
   }
 }
 const listSummary = ref<ComplaintSummary | null>(null);
@@ -196,6 +207,17 @@ const detail = ref<ComplaintDetailRow | null>(null);
 const detailBusy = ref(false);
 const detailLoading = ref(false);
 const replyText = ref("");
+const replyInput = ref<HTMLTextAreaElement>();
+function useReplyPreset(preset: string) {
+  const field = replyInput.value;
+  if (!field) {
+    replyText.value = preset;
+    return;
+  }
+  field.setRangeText(preset, field.selectionStart, field.selectionEnd, "end");
+  replyText.value = field.value;
+  field.focus();
+}
 const nextStatus = ref("processing");
 let detailRead: AbortController | undefined;
 function closeDetail() {
@@ -226,6 +248,16 @@ async function openDetail(row: ComplaintRow) {
     detail.value = result;
   } catch (e) {
     if (detailRead !== read) return;
+    if (props.area === "merchant") {
+      closeDetail();
+      error.value =
+        e instanceof ApiError && e.status === 404
+          ? "该投诉已不存在或无法访问，请重新查询列表。"
+          : e instanceof Error
+            ? e.message
+            : "读取投诉详情失败，请重新打开。";
+      return;
+    }
     if (!(e instanceof ApiError && e.status === 404))
       error.value = e instanceof Error ? e.message : "读取投诉详情失败";
   } finally {
@@ -583,6 +615,7 @@ async function toggleAutoFetch() {
 }
 
 function reload() {
+  listRead?.abort();
   loaded.value = false;
   if (view.value === "list") {
     void loadList();
@@ -593,7 +626,10 @@ function reload() {
 
 watch(view, reload);
 onMounted(reload);
-onBeforeUnmount(closeDetail);
+onBeforeUnmount(() => {
+  listRead?.abort();
+  closeDetail();
+});
 </script>
 
 <template>
@@ -640,7 +676,16 @@ onBeforeUnmount(closeDetail);
 
     <!-- 投诉记录 -->
     <template v-if="view === 'list'">
-      <KitFilterBar :loading="loading" @query="onQuery" @reset="onReset">
+      <KitFilterBar
+        :loading="loading"
+        :extra-count="
+          area === 'merchant'
+            ? [payTypeFilter, dateStart, dateEnd].filter(Boolean).length
+            : 0
+        "
+        @query="onQuery"
+        @reset="onReset"
+      >
         <KitField label="搜索字段">
           <KitSelect
             v-model="searchField"
@@ -1153,7 +1198,14 @@ onBeforeUnmount(closeDetail);
           </li>
         </ol>
       </KitField>
-      <KitField label="处理结果">
+      <div
+        class="pa-field"
+        role="group"
+        aria-labelledby="complaint-reply-presets"
+      >
+        <span id="complaint-reply-presets" class="pa-label">{{
+          area === "merchant" ? "快捷回复" : "处理结果"
+        }}</span>
         <div class="complain-presets">
           <button
             v-for="p in resultPresets"
@@ -1161,14 +1213,25 @@ onBeforeUnmount(closeDetail);
             type="button"
             class="pa-btn pa-btn--text"
             data-action="preset"
-            @click="replyText = p"
+            :disabled="area === 'merchant' && (detailLoading || detailBusy)"
+            @click="useReplyPreset(p)"
           >
             {{ p }}
           </button>
         </div>
-      </KitField>
+      </div>
       <KitField label="回复用户">
+        <textarea
+          v-if="area === 'merchant'"
+          ref="replyInput"
+          v-model="replyText"
+          rows="3"
+          placeholder="回复投诉人/处理说明"
+          aria-label="回复内容"
+          :disabled="detailBusy || detailLoading"
+        ></textarea>
         <KitInput
+          v-else
           v-model="replyText"
           placeholder="回复投诉人/处理说明"
           aria-label="回复内容"
@@ -1180,9 +1243,13 @@ onBeforeUnmount(closeDetail);
           inputmode="decimal"
           placeholder="留空则不退款；退款经订单退款流程并需资金授权"
           aria-label="退款金额"
+          @keydown.enter="area === 'merchant' && $event.preventDefault()"
         />
       </KitField>
-      <p class="muted">
+      <p v-if="area === 'merchant'" class="muted">
+        填写金额后，点击“退款审批”单独提交。回复和完成投诉均不会退款。
+      </p>
+      <p v-else class="muted">
         退款审批经 GOEPAY
         订单退款流程执行，管理员退款照常要求资金密码授权；修改状态本身不触发资金变更。
       </p>

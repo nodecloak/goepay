@@ -150,6 +150,9 @@ it("revalidates a merchant device clear against changed mode at explicit dispatc
   await flushPromises();
   await w.get('[aria-label="清除打印设备"]').trigger("click");
   await w.get("form").trigger("submit");
+  expect(w.get(".merchant-printing-preview").text()).toContain(
+    "解除当前设备绑定",
+  );
   w.findComponent(KitSelect).vm.$emit("update:modelValue", "2");
   await flushPromises();
   await w

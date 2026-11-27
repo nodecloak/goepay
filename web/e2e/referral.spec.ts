@@ -317,6 +317,16 @@ test("referral merchant owns token rotation and sees historical flows rather tha
     "type",
     "password",
   );
+  await page.getByRole("button", { name: "发行或轮换推广令牌" }).click();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("button", { name: "显示链接" }).click();
+  await expect(page.getByLabel("本次推广链接")).toHaveAttribute("type", "text");
+  await expect(page.getByLabel("本次推广链接")).toHaveValue(new RegExp(bearer));
+  await page.getByRole("button", { name: "隐藏链接" }).click();
+  await expect(page.getByLabel("本次推广链接")).toHaveAttribute(
+    "type",
+    "password",
+  );
   expect(
     await page.evaluate(
       () => JSON.stringify(localStorage) + JSON.stringify(sessionStorage),

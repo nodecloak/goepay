@@ -2244,7 +2244,7 @@ onBeforeUnmount(() => {
     :title="page?.title || '页面不存在'"
     :owner="session"
     :brand-name="publicSite191?.sitename"
-    :inert="!!fundsAction"
+    :inert="fundsAction ? true : undefined"
   >
     <template #account>
       <ConsoleTopBarTools
@@ -2769,7 +2769,7 @@ onBeforeUnmount(() => {
         ><div v-if="loading" class="panel" role="status">正在加载账户数据…</div>
         <DashboardOverview
           v-else-if="!error"
-          :key="area + path"
+          :key="area + path + ':' + session.user.id"
           :data="stats"
           :area="area"
           :admin-class="session?.user.admin_class"
@@ -2990,6 +2990,7 @@ onBeforeUnmount(() => {
             @blacklist="openBlacklist"
           />
           <KitPagination
+            v-if="area !== 'merchant' || (!loading && !error)"
             v-model:page="pageNumber"
             v-model:page-size="listLimit"
             :total="total"

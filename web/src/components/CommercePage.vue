@@ -38,18 +38,33 @@ const items = ref<Record<string, unknown>[]>([]),
   receipt = ref<Record<string, unknown> | null>(null),
   balances = ref<Record<string, unknown>>({});
 const recordsReady = ref(false);
+const membershipSalesEnabled = ref<boolean>();
 const newUseAvailable = computed(
   () =>
     recordsReady.value &&
     !loading.value &&
     (props.area === "admin" ||
       (props.newUseAllowed !== false &&
+        (props.kind !== "memberships" ||
+          membershipSalesEnabled.value !== false) &&
         (props.kind !== "deposits" ||
           (balances.value.deposit_enabled !== false &&
             balances.value.deposit_policy_available !== false)))),
 );
 const availabilityNote = computed(() => {
   if (props.area === "admin") return "";
+  if (props.kind === "memberships") {
+    if (props.newUseAllowed === false || membershipSalesEnabled.value === false)
+      return "会员购买已关闭，仍可查看会员等级和购买记录。";
+    if (
+      recordsReady.value &&
+      !loading.value &&
+      !error.value &&
+      !groups.value.length
+    )
+      return "当前暂无可购买的会员方案。";
+    return "";
+  }
   if (
     props.kind === "deposits" &&
     balances.value.deposit_policy_available === false
@@ -158,8 +173,17 @@ const groupOptions = computed(() => [
     label: `${g.name} · ${centsMoney(String(g.price_cents))} 元 / ${membershipPeriod(g)}`,
   })),
 ]);
+const rechargeMethodLabels: Record<string, string> = {
+  page: "电脑网页支付",
+  wap: "手机网页支付",
+  native: "微信扫码支付",
+  h5: "手机浏览器支付",
+};
 const rechargeMethodOptions = computed(() =>
-  browserRechargeMethods(form.value.type).map((m) => ({ value: m, label: m })),
+  browserRechargeMethods(form.value.type).map((method) => ({
+    value: method,
+    label: rechargeMethodLabels[method] ?? method,
+  })),
 );
 const columns = computed(() => {
   const known: Record<string, string> = {
@@ -267,10 +291,12 @@ async function load() {
     if (props.kind === "memberships") {
       const data = await props.client.request<{
         items: Record<string, unknown>[];
+        enabled?: boolean;
         current?: Record<string, unknown>;
       }>("/membership-sales", { signal: c.signal });
       if (!c.signal.aborted) {
         groups.value = data.items;
+        membershipSalesEnabled.value = data.enabled;
         current.value = data.current ?? null;
       }
     }
@@ -283,6 +309,7 @@ async function load() {
         balances.value = {};
       }
       groups.value = [];
+      membershipSalesEnabled.value = undefined;
       current.value = null;
     }
     error.value = e instanceof Error ? e.message : "业务记录读取失败";
@@ -305,14 +332,17 @@ function open() {
   // epay_pro 保证金 page pre-fills 充值保证金 with the shortfall (deposit_min -
   // held) when the merchant is below the platform minimum, so the default
   // 转入保证金 amount tops the balance back up to the required minimum.
-  if (props.kind === "deposits" && props.area === "merchant") {
-    const shortfall = String(balances.value.deposit_shortfall_money ?? "");
-    if (/^(0|[1-9]\d*)(\.\d{1,2})?$/.test(shortfall) && Number(shortfall) > 0)
-      form.value.amount = shortfall;
-  }
+  if (props.kind === "deposits" && props.area === "merchant")
+    setDepositAction("hold");
   error.value = "";
   dialog.value = true;
-  receipt.value = null;
+}
+function setDepositAction(action: string) {
+  form.value.action = action;
+  if (props.area !== "merchant") return;
+  const shortfall = String(balances.value.deposit_shortfall_money ?? "");
+  form.value.amount =
+    action === "hold" && validAmount(shortfall) ? shortfall : "";
 }
 function renew() {
   if (!newUseAvailable.value) return;
@@ -490,7 +520,11 @@ onBeforeUnmount(() => controller?.abort());
               v-if="current.can_renew"
               type="button"
               class="primary membership-renew"
-              :disabled="busy || loading || !groups.length"
+              :disabled="
+                busy ||
+                !newUseAvailable ||
+                !groups.some((g) => String(g.id) === String(current?.my_gid))
+              "
               @click="renew"
             >
               续期
@@ -517,7 +551,7 @@ onBeforeUnmount(() => controller?.abort());
           >
           <p class="membership-description">{{ g.description }}</p>
           <button
-            :disabled="busy || loading"
+            :disabled="busy || !newUseAvailable"
             @click="
               open();
               form.group_id = String(g.id);
@@ -561,6 +595,7 @@ onBeforeUnmount(() => controller?.abort());
       <div v-if="loading" class="loading-row" role="status">正在读取记录…</div>
       <DataTable
         v-else-if="recordsReady || area === 'admin'"
+        :stacked="area === 'merchant'"
         :columns="columns"
         :items="items"
         ><template
@@ -670,7 +705,8 @@ onBeforeUnmount(() => controller?.abort());
       </template>
       <KitField v-if="kind === 'deposits'" label="保证金操作">
         <KitSelect
-          v-model="form.action"
+          :model-value="form.action"
+          @update:model-value="setDepositAction"
           :options="depositActionOptions"
           aria-label="保证金操作"
         />

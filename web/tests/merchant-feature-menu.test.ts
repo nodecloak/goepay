@@ -84,6 +84,28 @@ describe("merchant feature menu-hide", () => {
     expect(nav.some((n) => n.id === "ApplymentsManage")).toBe(false);
   });
 
+  it("matches onboarding deep links to their own feature, independently of risk records", () => {
+    for (const applyments_open of [true, false]) {
+      for (const mchrisk_open of [true, false]) {
+        const features = { applyments_open, mchrisk_open };
+        const canOpen = (path: string) =>
+          pageAuthorizedFor(
+            "merchant",
+            "/applyments/" + path,
+            "merchant",
+            undefined,
+            undefined,
+            features,
+          );
+        for (const page of ["merchant", "create", "form"])
+          expect(canOpen(page)).toBe(applyments_open);
+        expect(ids(features).includes("ApplyMerchant")).toBe(applyments_open);
+        expect(ids(features).includes("MchRisk")).toBe(mchrisk_open);
+        expect(canOpen("mchrisk")).toBe(mchrisk_open);
+      }
+    }
+  });
+
   it("refuses the page route of a feature that is off", () => {
     expect(
       pageAuthorizedFor(

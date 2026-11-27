@@ -39,6 +39,36 @@ function clientFixture() {
   return client;
 }
 
+it("keeps merchant draft identifiers separate from filters and protects entered recipients", async () => {
+  const client = clientFixture();
+  const w = mount(TransferBatchPage, { props: { client } });
+  await flushPromises();
+  const filter = w.get('input[aria-label="批次请求号"]');
+  await filter.setValue("original-list-filter");
+  await button(w, "新建批量付款").trigger("click");
+  const requestNo = w.get(".batch-request code").text();
+  expect(requestNo).not.toBe("original-list-filter");
+  expect(button(w, "查看批次 122").element.disabled).toBe(true);
+  expect(button(w, "查询").element.disabled).toBe(true);
+  expect(button(w, "重置").element.disabled).toBe(true);
+  await w.get("form.pa-filter").trigger("reset");
+  expect(w.get(".batch-request code").text()).toBe(requestNo);
+  expect((filter.element as HTMLInputElement).value).toBe(
+    "original-list-filter",
+  );
+  await button(w, "取消编辑并清除收款资料").trigger("click");
+  expect(button(w, "查看批次 122").element.disabled).toBe(false);
+  expect((filter.element as HTMLInputElement).value).toBe(
+    "original-list-filter",
+  );
+  expect(
+    vi
+      .mocked(client.request)
+      .mock.calls.some(([, options]) => options?.method === "POST"),
+  ).toBe(false);
+  w.unmount();
+});
+
 it("hides the closed batch menu while preserving the original recovery route", () => {
   const features = { user_transfer_batch: false };
   expect(

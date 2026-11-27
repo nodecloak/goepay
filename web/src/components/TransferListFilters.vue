@@ -43,6 +43,12 @@ const typeOptions = transferTypeFields.map((f) => ({
 <template>
   <KitFilterBar
     :loading="loading"
+    :extra-count="
+      area === 'merchant'
+        ? [modelValue.status, modelValue.from, modelValue.to].filter(Boolean)
+            .length
+        : 0
+    "
     :blocked="!!error || blocked"
     @query="!error && !blocked && emit('query')"
     @reset="emit('reset')"

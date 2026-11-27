@@ -40,6 +40,11 @@ function set<K extends keyof SettlementFilters>(
 <template>
   <KitFilterBar
     :loading="loading"
+    :extra-count="
+      area === 'merchant'
+        ? [modelValue.from, modelValue.to].filter(Boolean).length
+        : 0
+    "
     label="结算筛选"
     @query="emit('submit')"
     @reset="emit('reset')"

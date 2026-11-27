@@ -168,6 +168,9 @@ it("does not restart a merchant read after a late save resolves after unmount", 
     },
   });
   await flushPromises();
+  expect(
+    w.get(".schedule-participation button").attributes("disabled"),
+  ).toBeDefined();
   await w.find('input[type="checkbox"]').setValue(true);
   await w
     .findAll("button")
@@ -183,6 +186,90 @@ it("does not restart a merchant read after a late save resolves after unmount", 
   await flushPromises();
   expect(request).toHaveBeenCalledTimes(2);
 });
+
+it("drops original consent and recipient data when the merchant loses their own session during save", async () => {
+  const prefs = {
+    merchant_id: "2",
+    revision: "1",
+    enabled: false,
+    recipient_config_id: "0",
+    recipient: {
+      state: "configured",
+      config_id: "12",
+      type: "alipay",
+      app_id: "",
+      account_masked: "***private",
+      name_masked: "***",
+    },
+  };
+  let complete!: () => void;
+  const request = vi.fn((_path: string, options?: { method?: string }) =>
+    options?.method === "PUT"
+      ? new Promise<void>((r) => {
+          complete = r;
+        })
+      : Promise.resolve(prefs),
+  );
+  const w = mount(SettlementSchedulePage, {
+    props: {
+      client: Object.assign(new ApiClient("merchant"), { request }),
+      ownSession: true,
+    },
+  });
+  await flushPromises();
+  await w.get('input[role="switch"]').setValue(true);
+  await w.get(".schedule-participation button").trigger("click");
+  await w.get(".schedule-confirm .pa-btn--primary").trigger("click");
+  await w.setProps({ ownSession: false });
+  complete();
+  await flushPromises();
+  expect(w.text()).toContain("仅商户本人");
+  expect(w.text()).not.toContain("***private");
+  expect(w.text()).not.toContain("已保存");
+  expect(w.find(".schedule-confirm").exists()).toBe(false);
+  expect(request).toHaveBeenCalledTimes(2);
+  w.unmount();
+});
+
+it.each([true, false])(
+  "guides merchants with no usable recipient to setup and permits revocation of existing consent (%s)",
+  async (wasEnabled) => {
+    const request = vi.fn().mockResolvedValue({
+      merchant_id: "2",
+      revision: "1",
+      enabled: wasEnabled,
+      recipient_config_id: "12",
+      recipient: {
+        state: "recorded",
+        config_id: "12",
+        type: "alipay",
+        app_id: "",
+        account_masked: "***a",
+        name_masked: "***",
+      },
+    });
+    const w = mount(SettlementSchedulePage, {
+      props: {
+        client: Object.assign(new ApiClient("merchant"), { request }),
+        ownSession: true,
+      },
+    });
+    await flushPromises();
+    expect(w.get("a").attributes("href")).toBe("/merchant/settle/settings");
+    expect(
+      w.get<HTMLInputElement>('input[role="switch"]').element.checked,
+    ).toBe(false);
+    expect(w.get('input[role="switch"]').attributes("disabled")).toBeDefined();
+    const review = w.get(".schedule-participation button");
+    expect(review.attributes("disabled") !== undefined).toBe(!wasEnabled);
+    if (wasEnabled) {
+      await review.trigger("click");
+      expect(w.get(".schedule-confirm h2").text()).toBe("确认停止参与");
+    }
+    expect(request).toHaveBeenCalledTimes(1);
+    w.unmount();
+  },
+);
 
 it("separates plan loading, a verified empty list and read failure without offering creation during loading", async () => {
   let resolveList!: (value: unknown) => void;

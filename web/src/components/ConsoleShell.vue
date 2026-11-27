@@ -227,7 +227,10 @@ onBeforeUnmount(() => {
       aria-label="关闭菜单"
       @click="closeNavigation"
     ></button>
-    <div class="main-content" :inert="area === 'merchant' && mobile && navOpen">
+    <div
+      class="main-content"
+      :inert="area === 'merchant' && mobile && navOpen ? true : undefined"
+    >
       <header class="topbar">
         <div class="header-navigation">
           <button

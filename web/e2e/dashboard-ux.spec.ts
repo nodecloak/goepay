@@ -147,6 +147,25 @@ for (const area of ["admin", "merchant"] as const)
       const table = page.getByRole("table", { name: "近7日趋势明细" });
       await expect(table).toContainText("12345.67");
       await expect(table.getByRole("row")).toHaveCount(8);
+      if (area === "merchant") {
+        await page.getByLabel("趋势支付方式").selectOption("wxpay");
+        await expect(
+          table.getByRole("columnheader", { name: "微信支付交易额（元）" }),
+        ).toBeVisible();
+        await expect(
+          table.getByRole("row").last().getByRole("cell").last(),
+        ).toHaveText("0.00");
+        await page.getByLabel("趋势查看方式").selectOption("orders");
+        await expect(
+          table.getByRole("columnheader", {
+            name: "交易额（元）",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          table.getByRole("row").last().getByRole("cell").last(),
+        ).toHaveText("12345.67");
+      }
       if (area === "admin") {
         for (const title of ["支付方式手续费利润", "待办事项", "服务器信息"])
           await expect(

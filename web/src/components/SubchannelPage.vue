@@ -1084,7 +1084,9 @@ onBeforeUnmount(() => {
                     :tone="statusTone(row)"
                   />
                   <KitSwitch
-                    :model-value="row.enabled && row.parentAvailable"
+                    :model-value="
+                      admin ? row.enabled && row.parentAvailable : row.enabled
+                    "
                     :label="`变更子通道 ${row.id} 状态`"
                     :disabled="
                       !allowed ||

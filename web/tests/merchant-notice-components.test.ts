@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { ApiClient } from "../src/api";
+import { ApiClient, ApiError } from "../src/api";
 import MerchantNoticeSettings from "../src/components/MerchantNoticeSettings.vue";
 import { resolvePage, viewKind } from "../src/menu";
 const settings = {
@@ -65,6 +65,41 @@ it("keeps original config fields and submits private replacement once with its o
   expect(w.find('[data-target-value="qqbot_appsecret"]').exists()).toBe(false);
   expect(w.text()).not.toContain("synthetic-ui-secret80");
   expect(w.text()).toContain("设置已保存");
+  w.unmount();
+});
+it("keeps rejected notification edits available for correction and clears entered private values", async () => {
+  const c = new ApiClient("merchant");
+  const request = vi
+    .spyOn(c, "request")
+    .mockImplementation(async (path, options) => {
+      if (options?.method === "PUT")
+        throw new ApiError("通知门槛过高", 422, -1);
+      return (
+        path.includes("/events") ? { items: [], next_cursor: "" } : settings
+      ) as never;
+    });
+  const w = mount(MerchantNoticeSettings, {
+    props: { client: c, ownSession: true },
+  });
+  await flushPromises();
+  await w.get('[name="order_money"]').setValue("100.00");
+  await w.get('[aria-label="修改QQ Bot AppSecret"]').trigger("click");
+  await w
+    .get('[data-target-value="qqbot_appsecret"]')
+    .setValue("private-draft");
+  await w.get("form").trigger("submit");
+  await flushPromises();
+  expect(w.get('[role="alert"]').text()).toContain("私密输入已清空");
+  expect(
+    w.get<HTMLInputElement>('[data-target-value="qqbot_appsecret"]').element
+      .value,
+  ).toBe("");
+  expect(w.get<HTMLInputElement>('[name="order_money"]').element.value).toBe(
+    "100.00",
+  );
+  expect(
+    request.mock.calls.filter(([, o]) => o?.method === "PUT"),
+  ).toHaveLength(1);
   w.unmount();
 });
 it("clears secrets after an uncertain save and requires a fresh version before another edit", async () => {

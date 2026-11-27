@@ -171,8 +171,10 @@ test("administrator receiver return requires exact funds authorization and unkno
   await page.getByRole("button", { name: "查询", exact: true }).click();
   await page.getByRole("button", { name: "操作台", exact: true }).click();
   const panel = page.getByRole("region", { name: "渠道分账记录" });
-  await expect(panel.getByLabel("商户 ID")).toHaveValue("1000");
-  await expect(panel.getByLabel("商户 ID")).toBeDisabled();
+  await expect(panel.getByText("商户 ID 1000", { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole("textbox", { name: "商户 ID", exact: true }),
+  ).toHaveCount(0);
   await panel.getByRole("button", { name: "申请原接收方回退" }).click();
   await panel.getByLabel("回退金额（元）").fill("0.10");
   await panel.getByLabel("回退业务请求号").fill("local-stable-return");

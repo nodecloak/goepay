@@ -394,6 +394,12 @@ onBeforeUnmount(() => {
             <dt>语音播报</dt>
             <dd>{{ voice ? "开启" : "关闭" }}</dd>
           </div>
+          <div v-if="deviceAction !== 'keep'">
+            <dt>设备绑定</dt>
+            <dd>
+              {{ deviceAction === "clear" ? "解除当前设备绑定" : "绑定新设备" }}
+            </dd>
+          </div>
         </dl>
         <p>
           确认保存当前打印配置？{{

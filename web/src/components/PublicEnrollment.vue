@@ -57,10 +57,11 @@ const restrictedChannel = computed<"email" | "phone" | "">(() =>
 );
 const forcedEmail = computed(() => restrictedChannel.value === "email");
 const forcedPhone = computed(() => restrictedChannel.value === "phone");
-// The channel tabs only appear when SMS is on AND the admin has not pinned a
-// single channel.
 const showChannelTabs = computed(
-  () => smsEnabled.value && restrictedChannel.value === "",
+  () =>
+    smsEnabled.value &&
+    capabilities.value?.email_enabled &&
+    restrictedChannel.value === "",
 );
 // verify_type=phone but the SMS gateway is unavailable: phone is the only
 // permitted channel yet cannot send, so submit stays disabled with a notice.
@@ -70,7 +71,9 @@ const phoneRestrictedUnavailable = computed(
 const byPhone = computed(() =>
   forcedPhone.value
     ? smsEnabled.value
-    : !forcedEmail.value && channel.value === "phone" && smsEnabled.value,
+    : !forcedEmail.value &&
+      smsEnabled.value &&
+      (!capabilities.value?.email_enabled || channel.value === "phone"),
 );
 // Which contact field to render: the phone field whenever the active channel is
 // phone (chosen or forced), the email field otherwise — but neither when phone
@@ -441,7 +444,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section aria-label="商户邮箱服务">
+  <section :aria-label="register ? '商户注册' : '找回商户密码'">
     <h2>{{ register ? "注册商户" : "找回商户密码" }}</h2>
     <p class="muted">
       {{

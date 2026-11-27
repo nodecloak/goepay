@@ -44,6 +44,7 @@ import KitHelpPopover from "./KitHelpPopover.vue";
 import SettlementRecipientPanel from "./SettlementRecipientPanel.vue";
 import SettlementPayoutPanel from "./SettlementPayoutPanel.vue";
 import SettlementListTable from "./SettlementListTable.vue";
+import MerchantRecords from "./MerchantRecords.vue";
 import InternalTransferListTable from "./InternalTransferListTable.vue";
 import AdminInternalTransferListTable from "./AdminInternalTransferListTable.vue";
 import { hasOriginalSettlementProjection } from "../settlement-list";
@@ -1273,14 +1274,18 @@ onBeforeUnmount(() => {
           @decision="openDecision"
           @payout="(id) => (payoutRequestId = id)"
         />
-        <div v-else-if="!application" class="table-scroll">
-          <table>
-            <thead>
-              <tr>
+        <MerchantRecords
+          v-else-if="!application"
+          class="table-scroll"
+          :stacked="area === 'merchant'"
+        >
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row">
                 <th v-if="area === 'admin' && workflow === 'settlements'">
                   选择
                 </th>
-                <th v-for="column in columns" :key="column.key">
+                <th v-for="column in columns" :key="column.key" scope="col">
                   {{ column.label }}
                 </th>
                 <th v-if="area === 'admin' || workflow === 'settlements'">
@@ -1288,8 +1293,8 @@ onBeforeUnmount(() => {
                 </th>
               </tr>
             </thead>
-            <tbody>
-              <tr v-for="row in items" :key="String(row.id)">
+            <tbody role="rowgroup">
+              <tr v-for="row in items" :key="String(row.id)" role="row">
                 <td v-if="area === 'admin' && workflow === 'settlements'">
                   <input
                     type="checkbox"
@@ -1304,7 +1309,15 @@ onBeforeUnmount(() => {
                     "
                   />
                 </td>
-                <td v-for="column in columns" :key="column.key">
+                <td
+                  v-for="column in columns"
+                  :key="column.key"
+                  role="cell"
+                  :data-cell-label="column.label"
+                  :data-cell-wide="
+                    column.key === 'external_no' ? '' : undefined
+                  "
+                >
                   <KitStatusTag
                     v-if="column.key === 'status'"
                     :text="displayValue(row.status)"
@@ -1314,7 +1327,11 @@ onBeforeUnmount(() => {
                     displayValue(row[column.key])
                   }}</template>
                 </td>
-                <td v-if="area === 'admin' || workflow === 'settlements'">
+                <td
+                  v-if="area === 'admin' || workflow === 'settlements'"
+                  role="cell"
+                  data-cell-actions
+                >
                   <div
                     v-if="area === 'admin' && row.status === 'pending'"
                     class="row-actions"
@@ -1340,7 +1357,9 @@ onBeforeUnmount(() => {
                   >
                     核对结算出款
                   </button>
-                  <span v-else class="muted">已处理</span>
+                  <span v-else class="muted">{{
+                    area === "merchant" ? "暂无操作" : "已处理"
+                  }}</span>
                 </td>
               </tr>
               <tr v-if="!items.length">
@@ -1348,7 +1367,7 @@ onBeforeUnmount(() => {
               </tr>
             </tbody>
           </table>
-        </div>
+        </MerchantRecords>
         <KitPagination
           v-if="!application"
           v-model:page="page"

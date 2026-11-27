@@ -315,16 +315,16 @@ export const navigationFor = (
 // that node; a missing/true feature leaves it shown. internal_transfer /
 // recharge / onecode default ON; complain_open / applyments_open / mchrisk_open
 // default OFF — both are decided server-side and delivered as merchant_features.
-const merchantFeatureMenu: Record<string, string> = {
-  internal_transfer: "InternalTransfer",
-  recharge: "Recharge",
-  onecode: "Onecode",
-  complain_open: "Complain",
-  applyments_open: "ApplymentsManage",
-  mchrisk_open: "MchRisk",
-  user_transfer_batch: "MerchantTransferBatches",
-  user_deposit: "Deposit",
-  subchannel_open: "SubChannel",
+const merchantFeatureMenu: Record<string, string[]> = {
+  internal_transfer: ["InternalTransfer"],
+  recharge: ["Recharge"],
+  onecode: ["Onecode"],
+  complain_open: ["Complain"],
+  applyments_open: ["ApplyMerchant", "ApplyCreate", "ApplyForm"],
+  mchrisk_open: ["MchRisk"],
+  user_transfer_batch: ["MerchantTransferBatches"],
+  user_deposit: ["Deposit"],
+  subchannel_open: ["SubChannel"],
 };
 
 // featureHiddenNodeIds collects the menu node ids to hide for the merchant area
@@ -335,8 +335,8 @@ const featureHiddenNodeIds = (
 ): Set<string> => {
   const hidden = new Set<string>();
   if (area !== "merchant" || !features) return hidden;
-  for (const [key, nodeId] of Object.entries(merchantFeatureMenu))
-    if (features[key] === false) hidden.add(nodeId);
+  for (const [key, ids] of Object.entries(merchantFeatureMenu))
+    if (features[key] === false) ids.forEach((id) => hidden.add(id));
   return hidden;
 };
 

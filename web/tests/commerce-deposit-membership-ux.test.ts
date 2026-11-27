@@ -82,11 +82,29 @@ it("B15 #24: opening the deposit dialog pre-fills the shortfall into the amount"
     'input[aria-label="金额（元）"]',
   );
   expect(amount?.value).toBe("50.00");
+  const changeAction = async (label: string) => {
+    document
+      .querySelector<HTMLButtonElement>('button[aria-label="保证金操作"]')!
+      .click();
+    await flushPromises();
+    const options = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+    ];
+    options.find((option) => option.textContent?.trim() === label)!.click();
+    await flushPromises();
+  };
+  await changeAction("申请释放保证金");
+  expect(amount?.value).toBe("");
+  await changeAction("转入保证金");
+  expect(amount?.value).toBe("50.00");
   w.unmount();
   document.body.innerHTML = "";
 });
 
-function membershipClient(current: Record<string, unknown> | null) {
+function membershipClient(
+  current: Record<string, unknown> | null,
+  enabled = true,
+) {
   const client = new ApiClient("merchant");
   vi.spyOn(client, "request").mockImplementation(
     (path) =>
@@ -102,7 +120,7 @@ function membershipClient(current: Record<string, unknown> | null) {
                   description: "尊享",
                 },
               ],
-              enabled: true,
+              enabled,
               current,
             }
           : { items: [], total: 0 },
@@ -110,6 +128,24 @@ function membershipClient(current: Record<string, unknown> | null) {
   );
   return client;
 }
+
+it("shows membership records and disables every purchase entry when sales are closed", async () => {
+  const client = membershipClient(
+    { my_group: "黄金会员", my_gid: "5", can_renew: true },
+    false,
+  );
+  const w = mount(CommercePage, {
+    props: { client, kind: "memberships", area: "merchant" },
+  });
+  await flushPromises();
+  expect(w.text()).toContain("会员购买已关闭");
+  expect(w.find('[aria-label="会员购买记录"]').exists()).toBe(true);
+  for (const label of ["续期", "购买此用户组", "购买会员"]) {
+    const button = w.findAll("button").find((b) => b.text() === label)!;
+    expect(button.element.disabled).toBe(true);
+  }
+  w.unmount();
+});
 
 it("B15 #20: membership header shows current level, expiry and a 续期 button", async () => {
   const w = mount(CommercePage, {

@@ -24,11 +24,19 @@ const merchantData = {
   payment_mix: [],
 };
 
-function mountDashboard(tips: unknown) {
+function mountDashboard(tips: unknown, merchantId = "1") {
   const client = new ApiClient("merchant");
   const request = vi.spyOn(client, "request").mockResolvedValue({ tips });
   const w = mount(DashboardOverview, {
-    props: { data: merchantData, area: "merchant", merchantId: "1", client },
+    props: {
+      data: {
+        ...merchantData,
+        merchant: { ...merchantData.merchant, id: merchantId },
+      },
+      area: "merchant",
+      merchantId,
+      client,
+    },
     global: { stubs },
   });
   return { client, request, w };
@@ -66,22 +74,29 @@ it("fetches tips from the read-only endpoint and renders a banner per tip with a
   expect(banners[1].classes()).toContain("tip-error");
 });
 
-it("closing a banner hides it and persists the dismissal for the session", async () => {
-  const { w } = mountDashboard([
+it("remembers a dismissal for the same merchant only", async () => {
+  const tips = [
     {
       type: "warning",
       title: "您还未绑定手机号码，请尽快绑定以保障账户安全",
       link: "/account/settings",
       link_text: "前往绑定",
     },
-  ]);
+  ];
+  const { w } = mountDashboard(tips);
   await flushPromises();
   expect(w.findAll(".dashboard-tip").length).toBe(1);
   await w.find(".dashboard-tip .tip-close").trigger("click");
   expect(w.findAll(".dashboard-tip").length).toBe(0);
-  expect(sessionStorage.getItem("merchant_dashboard_tips_closed")).toContain(
-    "您还未绑定手机号码",
-  );
+  w.unmount();
+  const same = mountDashboard(tips);
+  await flushPromises();
+  expect(same.w.find(".dashboard-tip").exists()).toBe(false);
+  same.w.unmount();
+  const other = mountDashboard(tips, "2");
+  await flushPromises();
+  expect(other.w.get(".dashboard-tip").text()).toContain("您还未绑定手机号码");
+  other.w.unmount();
 });
 
 it("renders no banners and does not break when the tips call fails", async () => {

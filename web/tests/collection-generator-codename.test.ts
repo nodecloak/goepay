@@ -76,6 +76,41 @@ it("prefills and saves the default aggregate-code name", async () => {
   w.unmount();
 });
 
+it("labels clearing a custom name explicitly and restores the effective merchant name", async () => {
+  const request = vi.fn(
+    async (_path: string, options?: { method?: string; body?: unknown }) => {
+      if (options?.method === "PATCH") {
+        expect(options.body).toEqual({ recipient_name: "" });
+        return { default_codename: "商户原名" };
+      }
+      return {
+        recipient_name: "自定义名称",
+        default_codename: "自定义名称",
+        codename_customized: true,
+        styles: [],
+        domains: [],
+        latest: null,
+      };
+    },
+  );
+  const w = mount(CollectionGeneratorPage, {
+    props: { client: client(request), ownSession: true },
+    global: { stubs: { MerchantScanShortcut192: true, ResourcePage: true } },
+  });
+  await flushPromises();
+  const name = w.get<HTMLInputElement>('input[maxlength="100"]');
+  await name.setValue("");
+  await w
+    .findAll("button")
+    .find((b) => b.text() === "恢复商户名称")!
+    .trigger("click");
+  await flushPromises();
+  expect(name.element.value).toBe("商户原名");
+  expect(w.text()).toContain("已恢复使用商户名称");
+  expect(w.text()).not.toContain("已自定义");
+  w.unmount();
+});
+
 it("withholds result actions when the returned URL belongs to a different origin", async () => {
   const request = vi.fn(async () => ({
     recipient_name: "本地商户",

@@ -15,6 +15,26 @@ const props = defineProps<{
 const filters = defineModel<ListFilters>({ required: true });
 defineEmits<{ reset: [] }>();
 const expanded = ref(false);
+const hiddenFilterCount = computed(() => {
+  if (props.area !== "merchant" || expanded.value) return 0;
+  const f = filters.value;
+  if (props.kind === "refunds")
+    return [f.type, f.channel_id].filter(Boolean).length;
+  const dates = [f.from, f.to];
+  return (
+    props.kind === "orders"
+      ? [
+          ...dates,
+          f.notification_state,
+          f.income_status,
+          f.channel_id,
+          f.subchannel_id,
+          f.buyer,
+          f.client_ip,
+        ]
+      : dates
+  ).filter(Boolean).length;
+});
 
 const orderStatusOptions = [
   { value: "", label: "全部状态" },
@@ -167,6 +187,9 @@ const ledgerOptions = [
         {{ expanded ? "收起" : "展开"
         }}<i class="pa-icon pa-filter-chev" aria-hidden="true"></i>
       </button>
+      <small v-if="hiddenFilterCount" class="muted" role="status"
+        >已收起 {{ hiddenFilterCount }} 项筛选条件</small
+      >
     </div>
   </div>
 </template>

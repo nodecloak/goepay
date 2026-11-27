@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { merchantWorkspaceChannelsRead } from "./fixtures/merchant-workspace-channels";
 const ok = (data: unknown) => ({
   status: 200,
   contentType: "application/json",
@@ -153,7 +154,66 @@ test("recharge creates an unpaid order and never follows a non-HTTP payment URL"
   await expect(page.getByRole("link", { name: "前往收银台" })).toHaveCount(0);
   const receipt = page.getByRole("region", { name: "充值订单", exact: true });
   await expect(receipt.locator("dd")).toHaveText(["RECHARGE-1", "待支付"]);
+  await page.getByRole("button", { name: "余额充值", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "取消", exact: true })
+    .click();
+  await expect(receipt.locator("dd")).toHaveText(["RECHARGE-1", "待支付"]);
 });
+for (const width of [375, 1440]) {
+  test(`merchant commerce histories show labeled mobile cards or a desktop table at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route("**/console/v1/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      expect(route.request().method()).toBe("GET");
+      if (path.endsWith("/session"))
+        return route.fulfill(
+          ok({
+            user: { id: "1000", name: "Merchant", role: "merchant" },
+            csrf_token: "local",
+          }),
+        );
+      return route.fulfill(
+        ok(merchantWorkspaceChannelsRead(path) ?? { items: [], total: 0 }),
+      );
+    });
+    for (const [path, title] of [
+      ["deposit", "保证金记录"],
+      ["groupbuy", "会员购买记录"],
+      ["recharge", "充值记录"],
+    ]) {
+      await page.goto(`/merchant/account/${path}`);
+      const history = page.getByRole("region", { name: title, exact: true });
+      const referenceCell = history
+        .getByRole("cell")
+        .filter({ hasText: "local-reference-" });
+      await expect(referenceCell).toBeVisible();
+      await expect(referenceCell).toHaveAttribute("data-cell-label", /.+/);
+      await expect(history.locator("tbody tr")).toHaveCSS(
+        "display",
+        width < 400 ? "grid" : "table-row",
+      );
+      const layout = await history.evaluate((el) => {
+        const records = el.querySelector(".merchant-records")!;
+        return {
+          recordWidth: records.clientWidth,
+          recordScroll: records.scrollWidth,
+          pageWidth: document.documentElement.scrollWidth,
+          viewport: innerWidth,
+        };
+      });
+      if (width === 375)
+        expect(layout.recordScroll, path).toBeLessThanOrEqual(
+          layout.recordWidth,
+        );
+      expect(layout.pageWidth, path).toBeLessThanOrEqual(layout.viewport);
+    }
+  });
+}
+
 test("browser recharge exposes supported browser scenes and rejects injected SDK or unknown scenes", async ({
   page,
 }) => {
@@ -194,10 +254,10 @@ test("browser recharge exposes supported browser scenes and rejects injected SDK
     await expect(dialog.getByRole("listbox")).toHaveCount(0);
     return labels.map((t) => t.trim());
   };
-  expect(await sceneOptions()).toEqual(["page", "wap"]);
+  expect(await sceneOptions()).toEqual(["电脑网页支付", "手机网页支付"]);
   await dialog.getByRole("button", { name: "支付平台", exact: true }).click();
   await dialog.getByRole("option", { name: "微信支付", exact: true }).click();
-  expect(await sceneOptions()).toEqual(["native", "h5"]);
+  expect(await sceneOptions()).toEqual(["微信扫码支付", "手机浏览器支付"]);
   // No app/jsapi/unknown scene is ever offered, and exploring the dialog writes
   // nothing to the server.
   for (const forbidden of ["app", "jsapi", "unknown"]) {

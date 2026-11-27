@@ -38,6 +38,13 @@ const policy = ref<BatchPolicy | null>(null),
   error = ref(""),
   notice = ref("");
 const rows = ref<BatchDraftRow[]>([emptyBatchRow()]);
+const merchantDraft = computed(
+  () => props.client.area === "merchant" && (creating.value || uncertain.value),
+);
+const editingMerchantDraft = computed(
+  () => merchantDraft.value && !uncertain.value,
+);
+const draftRequestNo = ref("");
 const canPrepare = computed(
   () => props.newUseAllowed !== false && writes.value,
 );
@@ -100,9 +107,11 @@ async function load() {
   }
 }
 function start() {
-  if (!canPrepare.value || busy.value || loading.value) return;
+  if (!canPrepare.value || busy.value || loading.value || merchantDraft.value)
+    return;
   rows.value = [emptyBatchRow()];
-  external.value = crypto.randomUUID();
+  draftRequestNo.value = crypto.randomUUID();
+  if (props.client.area === "admin") external.value = draftRequestNo.value;
   creating.value = true;
   confirming.value = false;
   uncertain.value = false;
@@ -115,7 +124,7 @@ function review() {
     if (!policy.value || !canPrepare.value) throw new Error("付款能力未启用");
     frozen = {
       ...ownerQuery(),
-      external_no: external.value,
+      external_no: draftRequestNo.value,
       items: buildBatchItems(rows.value, policy.value),
     };
     confirming.value = true;
@@ -141,6 +150,8 @@ async function prepare() {
     notice.value = "整批已预留，尚未发送付款。请核对详情后另行确认执行。";
   } catch (e) {
     uncertain.value = true;
+    external.value = draftRequestNo.value;
+    before.value = "0";
     rows.value = [emptyBatchRow()];
     frozen = undefined;
     notice.value =
@@ -153,6 +164,7 @@ async function prepare() {
 function discard() {
   rows.value = [emptyBatchRow()];
   frozen = undefined;
+  draftRequestNo.value = "";
   creating.value = false;
   uncertain.value = false;
   confirming.value = false;
@@ -199,6 +211,8 @@ onBeforeUnmount(() => {
   >
     <KitFilterBar
       :loading="loading"
+      :blocked="editingMerchantDraft || busy"
+      :reset-disabled="merchantDraft || busy"
       @query="
         before = '0';
         load();
@@ -221,7 +235,7 @@ onBeforeUnmount(() => {
       <KitField label="请求号">
         <KitInput
           :model-value="external"
-          :disabled="busy || creating"
+          :disabled="busy || creating || merchantDraft"
           :maxlength="128"
           aria-label="批次请求号"
           @update:model-value="external = $event"
@@ -239,7 +253,9 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="pa-btn pa-btn--primary"
-          :disabled="busy || loading || !canPrepare || creating"
+          :disabled="
+            busy || loading || !canPrepare || creating || merchantDraft
+          "
           @click="start"
         >
           新建批量付款
@@ -256,9 +272,9 @@ onBeforeUnmount(() => {
         <div class="batch-request">
           <div>
             <p class="muted">本次原请求号</p>
-            <code>{{ external }}</code>
+            <code>{{ draftRequestNo }}</code>
           </div>
-          <CopyButton :text="external" label="批次请求号" />
+          <CopyButton :text="draftRequestNo" label="批次请求号" />
         </div>
         <p class="muted">请记录请求号，用于查找提交结果未确认的批次。</p>
         <BatchRecipientEditor
@@ -350,7 +366,13 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="link-button"
-                  :disabled="busy"
+                  :disabled="
+                    busy ||
+                    editingMerchantDraft ||
+                    (merchantDraft &&
+                      uncertain &&
+                      item.external_no !== draftRequestNo)
+                  "
                   @click="
                     selected = item.id;
                     creating = false;
@@ -375,7 +397,7 @@ onBeforeUnmount(() => {
           v-if="before !== '0'"
           type="button"
           class="pa-btn"
-          :disabled="busy || loading"
+          :disabled="busy || loading || merchantDraft"
           @click="
             before = '0';
             load();
@@ -387,7 +409,7 @@ onBeforeUnmount(() => {
           v-if="next !== '0'"
           type="button"
           class="pa-btn"
-          :disabled="busy || loading"
+          :disabled="busy || loading || merchantDraft"
           @click="
             before = next;
             load();

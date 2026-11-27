@@ -32,19 +32,22 @@ interface DashboardTip {
 }
 const tips = ref<DashboardTip[]>([]);
 const closedTips = ref<Set<string>>(new Set());
-const closedTipsKey = "merchant_dashboard_tips_closed";
 function loadClosedTips() {
+  if (!props.merchantId) return;
   try {
-    const raw = sessionStorage.getItem(closedTipsKey);
+    const raw = sessionStorage.getItem(
+      "merchant_dashboard_tips_closed:" + props.merchantId,
+    );
     if (raw) closedTips.value = new Set(JSON.parse(raw) as string[]);
   } catch {
     closedTips.value = new Set();
   }
 }
 function persistClosedTips() {
+  if (!props.merchantId) return;
   try {
     sessionStorage.setItem(
-      closedTipsKey,
+      "merchant_dashboard_tips_closed:" + props.merchantId,
       JSON.stringify([...closedTips.value]),
     );
   } catch {
@@ -200,6 +203,9 @@ const trendValue = (row: Record<string, any>) =>
   metric.value === "orders"
     ? String(row.orders ?? "0")
     : String(row[payment.value === "all" ? "amount" : payment.value] ?? "0.00");
+const detailPayment = computed(() =>
+  metric.value === "amount" ? payment.value : "all",
+);
 const maximum = computed(() =>
   trend.value.reduce((max, row) => {
     const value = minor(trendValue(row));
@@ -483,7 +489,11 @@ const quickLinks = computed<{ label: string; path: string; icon?: string }[]>(
                 <th>日期</th>
                 <th>订单数</th>
                 <th>成功订单数</th>
-                <th>交易额（元）</th>
+                <th>
+                  {{
+                    detailPayment === "all" ? "" : methodName(detailPayment)
+                  }}交易额（元）
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -492,7 +502,11 @@ const quickLinks = computed<{ label: string; path: string; icon?: string }[]>(
                 <td>{{ text(row.orders) }}</td>
                 <td>{{ text(row.paid_orders) }}</td>
                 <td>
-                  {{ text(payment === "all" ? row.amount : row[payment]) }}
+                  {{
+                    text(
+                      detailPayment === "all" ? row.amount : row[detailPayment],
+                    )
+                  }}
                 </td>
               </tr>
             </tbody>
@@ -933,12 +947,40 @@ const quickLinks = computed<{ label: string; path: string; icon?: string }[]>(
 }
 .merchant-dashboard .stat {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
   min-width: 0;
+}
+.merchant-dashboard .stat .stat-icon {
+  position: static;
+  grid-area: 1 / 2;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+}
+.merchant-dashboard .stat > p:first-of-type {
+  grid-area: 1 / 1;
+  align-self: center;
+  padding-inline-end: 0;
+  margin: 0;
+}
+.merchant-dashboard .stat > :is(strong, .card-sub, .merchant-balance-frozen) {
+  grid-column: 1 / -1;
+}
+.merchant-dashboard .stat > strong {
+  margin-block-start: var(--space-2);
 }
 .merchant-dashboard .stat strong {
   font-size: clamp(20px, 2.15vw, 29px);
   line-height: 1.35;
+}
+.merchant-dashboard .stat strong,
+.merchant-dashboard .stat .card-sub {
+  padding-inline-end: 0;
+}
+.merchant-dashboard .stat .card-sub {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
 }
 .merchant-dashboard .stat strong small {
   margin-inline-start: 6px;
@@ -1003,20 +1045,20 @@ const quickLinks = computed<{ label: string; path: string; icon?: string }[]>(
   .merchant-dashboard-shortcuts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .merchant-dashboard .merchant-balance-card,
-  .merchant-dashboard .stat:last-child {
-    grid-column: 1 / -1;
+  .merchant-dashboard .stat-grid {
+    gap: var(--space-2);
   }
   .merchant-dashboard .panel {
     padding: var(--space-4);
   }
-  .merchant-dashboard .stat:not(.merchant-balance-card) p,
-  .merchant-dashboard .stat:not(.merchant-balance-card) strong {
+  .merchant-dashboard .stat p {
     padding-inline-end: 0;
   }
-  .merchant-dashboard .stat:not(.merchant-balance-card) .stat-icon {
-    position: static;
-    margin-block: 0 var(--space-2);
+  .merchant-dashboard .stat .stat-icon {
+    display: none;
+  }
+  .merchant-dashboard .stat .card-sub {
+    margin-block-start: var(--space-1);
   }
 }
 .dashboard-tips {
@@ -1088,6 +1130,35 @@ const quickLinks = computed<{ label: string; path: string; icon?: string }[]>(
   }
 }
 @media (max-width: 600px) {
+  .merchant-dashboard .trend-svg text {
+    font-size: 20px;
+  }
+  .merchant-dashboard .dashboard-trend :is(th, td) {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .merchant-dashboard .dashboard-trend :is(th, td):not(:first-child) {
+    text-align: end;
+  }
+  .merchant-dashboard .dashboard-tip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px var(--space-2);
+  }
+  .merchant-dashboard .tip-icon {
+    display: none;
+  }
+  .merchant-dashboard .tip-action {
+    grid-column: 1;
+    justify-self: start;
+    white-space: normal;
+  }
+  .merchant-dashboard .tip-close {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 44px;
+    height: 44px;
+  }
   .chart-controls {
     width: 100%;
   }

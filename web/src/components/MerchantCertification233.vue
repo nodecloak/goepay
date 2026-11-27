@@ -33,6 +33,7 @@ const certtype = ref("0"),
   companyName = ref(""),
   companyNumber = ref("");
 const confirming = ref<"submit" | "geturl" | "reset">();
+const formHeading = ref<HTMLElement>();
 const allowed = computed(
   () =>
     props.ownSession &&
@@ -326,6 +327,8 @@ async function prefill(fields: Record<string, string>, type: string) {
   }
   consent.value = false;
   notice.value = "识别结果已预填，请核对每个字段后再提交认证。";
+  await nextTick();
+  formHeading.value?.focus();
 }
 watch(
   () => info.value?.url,
@@ -482,16 +485,6 @@ onBeforeUnmount(() => {
           class="certification-entry"
           :class="{ 'certification-entry--with-ocr': info.ocr_type }"
         >
-          <OCRRecognition233
-            v-if="info.ocr_type"
-            :client="client"
-            :own-session="ownSession"
-            :provider="info.ocr_type"
-            :config-revision="info.ocr_config_revision"
-            :disabled="busy || loading || uncertain"
-            @busy="ocrBusy = $event"
-            @prefill="prefill"
-          />
           <form
             class="certification-form"
             aria-label="认证资料"
@@ -499,7 +492,7 @@ onBeforeUnmount(() => {
             @submit.prevent="prepareSubmit"
           >
             <fieldset :disabled="locked || uncertain || !!confirming">
-              <legend>认证资料</legend>
+              <legend ref="formHeading" tabindex="-1">认证资料</legend>
               <label
                 v-if="info.cert_corpopen && !upgrading"
                 class="certification-row233"
@@ -613,6 +606,17 @@ onBeforeUnmount(() => {
               </button>
             </fieldset>
           </form>
+          <OCRRecognition233
+            v-if="info.ocr_type"
+            :client="client"
+            :own-session="ownSession"
+            :provider="info.ocr_type"
+            :config-revision="info.ocr_config_revision"
+            :corporate-certification="info.cert_corpopen"
+            :disabled="busy || loading || uncertain"
+            @busy="ocrBusy = $event"
+            @prefill="prefill"
+          />
         </div>
         <section
           v-if="
@@ -859,7 +863,7 @@ onBeforeUnmount(() => {
 }
 @media (min-width: 1100px) {
   .certification-entry--with-ocr {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 @media (max-width: 760px) {

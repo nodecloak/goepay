@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { ApiClient } from "../api";
+import { ApiClient, ApiError } from "../api";
 import MerchantNoticeEvents from "./MerchantNoticeEvents.vue";
 import CredentialActionControl from "./CredentialActionControl.vue";
 import {
@@ -134,6 +134,7 @@ async function save() {
   }
   const current = epoch,
     target = path.value;
+  let rejected = false;
   busy.value = true;
   error.value = "";
   notice.value = "";
@@ -156,14 +157,26 @@ async function save() {
     notice.value = "通知设置已保存";
   } catch (e) {
     if (current === epoch) {
-      error.value =
-        e instanceof Error ? e.message : "保存结果未知，请刷新页面后核对";
-      state.value = null;
-      config.value = null;
+      rejected =
+        e instanceof ApiError &&
+        e.responseDecoded &&
+        [400, 422].includes(e.status);
+      if (rejected) {
+        error.value = e instanceof Error ? e.message : "请核对通知设置";
+        if (Object.keys(values.value).length)
+          error.value += "。私密输入已清空，请重新填写。";
+      } else {
+        error.value =
+          (e instanceof Error ? e.message + "。" : "") +
+          "请刷新页面后核对保存结果。";
+        state.value = null;
+        config.value = null;
+      }
     }
   } finally {
     if (current === epoch) {
-      clearPrivate();
+      if (rejected) values.value = {};
+      else clearPrivate();
       busy.value = false;
     }
   }
@@ -292,7 +305,7 @@ onBeforeUnmount(() => {
               </tbody>
             </table>
           </div>
-          <div class="notice-grid">
+          <div class="notice-grid notice-thresholds">
             <label
               >订单金额提醒门槛（元）<input
                 v-model="config.order_money"
@@ -445,6 +458,13 @@ onBeforeUnmount(() => {
 .notice-grid label {
   display: grid;
   gap: 0.4rem;
+}
+.notice-settings--merchant .notice-thresholds {
+  max-inline-size: 40rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.notice-settings--merchant .notice-thresholds input {
+  max-inline-size: 14rem;
 }
 .notice-settings fieldset {
   min-width: 0;

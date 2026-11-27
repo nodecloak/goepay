@@ -564,6 +564,57 @@ it("shows exact six-decimal USDT balances without platform control actions for a
   w.unmount();
 });
 
+it("keeps merchant settlement and refund destination drafts separate and restores focus on cancel", async () => {
+  const c = client();
+  c.request.mockImplementation(async (path) => {
+    if (path === "/crypto/config") return config;
+    if (path === "/crypto/recipients")
+      return [
+        {
+          id: "1",
+          network: "ethereum",
+          address: "synthetic-eth",
+          state: "approved",
+          usable_at: "2020-01-01T00:00:00Z",
+        },
+      ];
+    return [];
+  });
+  const w = mount(CryptoFundsPage, {
+    props: { client: c, ownSession: true },
+    attachTo: document.body,
+  });
+  await flushPromises();
+  await reveal(w, "withdrawal");
+  expect(document.activeElement).toBe(
+    w.get('[data-form="withdrawal"] h3').element,
+  );
+  await w.get(".crypto-recipient-shortcuts button").trigger("click");
+  const network = w.get<HTMLSelectElement>("select[name=network]");
+  const address = w.get<HTMLInputElement>("input[name=address]");
+  expect(network.element.value).toBe("ethereum");
+  expect(address.element.value).toBe("synthetic-eth");
+  await network.setValue("tron");
+  expect(address.element.value).toBe("");
+  await address.setValue("synthetic-tron");
+  await reveal(w, "refund");
+  expect(w.get<HTMLInputElement>("input[name=address]").element.value).toBe("");
+  await w.get(".crypto-recipient-shortcuts button").trigger("click");
+  await reveal(w, "withdrawal");
+  expect(w.get<HTMLInputElement>("input[name=address]").element.value).toBe(
+    "synthetic-tron",
+  );
+  await w.get("[data-cancel-form]").trigger("click");
+  await flushPromises();
+  expect(document.activeElement).toBe(
+    w.get("[data-open-form=withdrawal]").element,
+  );
+  expect(
+    c.request.mock.calls.some(([, options]) => options?.method === "POST"),
+  ).toBe(false);
+  w.unmount();
+});
+
 it("creates a native USDT invoice without a user-supplied fee or CNY quote", async () => {
   const c = client();
   c.request.mockImplementation(

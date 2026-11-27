@@ -241,6 +241,7 @@ type FormKind =
   "invoice" | "withdrawal" | "refund" | "recipient" | "address" | "sweep-retry";
 const activeForm = ref<FormKind | "">("");
 const actionPanel = ref<HTMLElement | null>(null);
+const pageRoot = ref<HTMLElement | null>(null);
 const filteredWithdrawals = computed(() =>
   withdrawals.value.filter((w) =>
     props.section === "settlements"
@@ -297,6 +298,7 @@ const usableRecipients = (network?: string) =>
     (r) =>
       r.state === "approved" &&
       new Date(r.usable_at).getTime() <= Date.now() &&
+      (admin.value || networks.value.some((n) => n.network === r.network)) &&
       (!network || r.network === network) &&
       (!admin.value || r.merchant_id === merchantID.value),
   );
@@ -356,6 +358,12 @@ function openForm(kind: FormKind) {
   closeActions();
   activeForm.value = kind;
   if (kind === "invoice") void loadInvoiceChannels();
+  if (!admin.value)
+    void nextTick(() => {
+      pageRoot.value
+        ?.querySelector<HTMLElement>(`form[data-form="${kind}"] h3`)
+        ?.focus();
+    });
 }
 async function selectAction(
   kind: "approve" | "recipient-approve" | "cancel" | "revoke",
@@ -403,6 +411,12 @@ function cancelForm() {
   if (kind === "address")
     address.value = { ...address.value, address: "", role: "deposit" };
   if (kind === "sweep-retry") sweepRetry.value.address = "";
+  if (!admin.value && kind)
+    void nextTick(() => {
+      pageRoot.value
+        ?.querySelector<HTMLButtonElement>(`button[data-open-form="${kind}"]`)
+        ?.focus();
+    });
 }
 function current(c: ReturnType<typeof context>) {
   return (
@@ -898,11 +912,12 @@ onBeforeUnmount(() => {
 
 <template>
   <section
+    ref="pageRoot"
     class="crypto-funds"
     :class="{ 'crypto-merchant': !admin }"
     :data-section="section"
   >
-    <header class="crypto-header">
+    <header v-if="admin || readReady" class="crypto-header">
       <div>
         <h2 v-if="admin">{{ headings[section].title }}</h2>
         <p class="muted crypto-description">
@@ -1067,7 +1082,7 @@ onBeforeUnmount(() => {
           class="card"
           @submit.prevent="submit('invoice')"
         >
-          <h3>创建 USDT 收款单</h3>
+          <h3 tabindex="-1">创建 USDT 收款单</h3>
           <label
             >支付通道<select
               v-model="invoice.channel_id"
@@ -1146,7 +1161,7 @@ onBeforeUnmount(() => {
           class="card"
           @submit.prevent="submit('withdrawal')"
         >
-          <h3>申请原链结算</h3>
+          <h3 tabindex="-1">申请原链结算</h3>
           <div
             v-if="usableRecipients().length"
             class="crypto-recipient-shortcuts"
@@ -1160,7 +1175,6 @@ onBeforeUnmount(() => {
               @click="
                 withdrawal.network = r.network;
                 withdrawal.address = r.address;
-                refund.address = r.address;
               "
             >
               {{ label(r.network) }} · {{ r.address }}
@@ -1168,7 +1182,15 @@ onBeforeUnmount(() => {
           </div>
 
           <label
-            >网络<select v-model="withdrawal.network" name="network" required>
+            >网络<select
+              :value="withdrawal.network"
+              name="network"
+              required
+              @change="
+                withdrawal.network = ($event.target as HTMLSelectElement).value;
+                withdrawal.address = '';
+              "
+            >
               <option v-for="n in networks" :key="n.network" :value="n.network">
                 {{ label(n.network) }}
               </option>
@@ -1215,7 +1237,7 @@ onBeforeUnmount(() => {
           class="card"
           @submit.prevent="submit('refund')"
         >
-          <h3>申请原链退币</h3>
+          <h3 tabindex="-1">申请原链退币</h3>
           <div
             v-if="usableRecipients().length"
             class="crypto-recipient-shortcuts"
@@ -1226,11 +1248,7 @@ onBeforeUnmount(() => {
               :key="r.id"
               type="button"
               :disabled="!canWrite"
-              @click="
-                withdrawal.network = r.network;
-                withdrawal.address = r.address;
-                refund.address = r.address;
-              "
+              @click="refund.address = r.address"
             >
               {{ label(r.network) }} · {{ r.address }}
             </button>
@@ -1286,6 +1304,7 @@ onBeforeUnmount(() => {
           class="card"
           @submit.prevent="submit('recipient')"
         >
+          <h3 v-if="!admin" tabindex="-1">申请绑定地址</h3>
           <label
             >网络<select v-model="recipient.network" required>
               <option v-for="n in networks" :key="n.network" :value="n.network">
@@ -1834,6 +1853,18 @@ onBeforeUnmount(() => {
 }
 .crypto-merchant .crypto-forms .card > button {
   align-self: flex-start;
+}
+@media (min-width: 601px) {
+  .crypto-merchant .crypto-forms > form.card {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+  .crypto-merchant .crypto-forms > form.card > :not(button) {
+    grid-column: 1 / -1;
+  }
+  .crypto-merchant .crypto-forms > form.card > button {
+    justify-self: start;
+  }
 }
 .crypto-header {
   display: flex;

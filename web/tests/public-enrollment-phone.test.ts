@@ -31,6 +31,7 @@ async function setup(
   sms: boolean,
   purpose: "register" | "recover",
   verify_type: "email" | "phone" | "" = "",
+  emailEnabled = true,
 ) {
   const calls: Call[] = [];
   vi.stubGlobal(
@@ -40,7 +41,7 @@ async function setup(
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ path, body });
       if (path.endsWith("/public/capabilities"))
-        return ok(caps(sms, verify_type));
+        return ok({ ...caps(sms, verify_type), email_enabled: emailEnabled });
       if (path.endsWith("/public/sms-code")) return ok(null);
       if (path.endsWith("/public/register-phone"))
         return ok({ merchant_id: "5001", username: "phoneuser", pay: "1" });
@@ -56,6 +57,21 @@ async function setup(
   await flushPromises();
   return { w, calls };
 }
+
+it.each(["register", "recover"] as const)(
+  "opens the available SMS form directly on %s when email delivery is off",
+  async (purpose) => {
+    const { w, calls } = await setup(true, purpose, "", false);
+    expect(w.find('[aria-label="验证方式"]').exists()).toBe(false);
+    expect(w.find('[name="enrollment-email"]').exists()).toBe(false);
+    await w.get('[name="enrollment-phone"]').setValue("13800138222");
+    await w.get(".enrollment-send").trigger("click");
+    await flushPromises();
+    expect(
+      calls.filter((c) => c.path.endsWith("/public/sms-code")),
+    ).toHaveLength(1);
+  },
+);
 
 it("hides the phone channel when the SMS gateway is off", async () => {
   const { w } = await setup(false, "register");

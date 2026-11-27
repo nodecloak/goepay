@@ -800,7 +800,11 @@ onBeforeUnmount(() => {
       @query="queryRecord"
       @proof="proofRecord"
     />
-    <DataTable v-else :columns="columns" :items="items"
+    <DataTable
+      v-else
+      :columns="columns"
+      :items="items"
+      :stacked="area === 'merchant'"
       ><template #actions="{ row }"
         ><button class="link-button" :disabled="busy" @click="details(row)">
           付款详情

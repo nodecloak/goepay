@@ -9,6 +9,7 @@ const props = defineProps<{
   ownSession: boolean;
   provider: string;
   configRevision: string;
+  corporateCertification?: boolean;
   disabled?: boolean;
 }>();
 const emit = defineEmits<{
@@ -33,9 +34,16 @@ const allowed = computed(
 );
 const blocked = computed(() => busy.value || props.disabled || uncertain.value);
 const imageLimit = computed(() => (props.provider === "baidu" ? 2 : 4));
-const canPrefill = computed(
-  () => !!result.value && ["idcard", "business_license"].includes(type.value),
-);
+const canPrefill = computed(() => {
+  const fields = result.value;
+  if (!fields) return false;
+  if (type.value === "idcard") return Boolean(fields.name || fields.id_no);
+  return (
+    type.value === "business_license" &&
+    props.corporateCertification &&
+    Boolean(fields.name || fields.license_no || fields.legal_name)
+  );
+});
 let alive = true,
   epoch = 0,
   controller: AbortController | undefined;
@@ -222,9 +230,10 @@ onBeforeUnmount(() => {
           <dd>{{ value || "—" }}</dd></template
         >
       </dl>
-      <p class="muted">
+      <p v-if="canPrefill" class="muted">
         识别结果不是认证结果。使用预填后仍需核对信息并主动提交认证。
       </p>
+      <p v-else class="muted">此识别结果仅供核对，请手动填写适用的认证资料。</p>
       <button
         v-if="canPrefill"
         type="button"

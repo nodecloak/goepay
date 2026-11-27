@@ -58,6 +58,8 @@ const keyword = ref("");
 const activeIndex = ref(0);
 const searchInput = ref<HTMLInputElement | null>(null);
 const searchTrigger = ref<HTMLButtonElement | null>(null);
+const searchList = ref<HTMLUListElement | null>(null);
+const searchClose = ref<HTMLButtonElement | null>(null);
 const results = computed(() => {
   const q = keyword.value.trim().toLowerCase();
   const list = q
@@ -74,6 +76,8 @@ watch(results, () => {
 });
 
 async function openSearch() {
+  if (searchTrigger.value?.closest("[inert]")) return;
+  avatarOpen.value = false;
   searchOpen.value = true;
   keyword.value = "";
   activeIndex.value = 0;
@@ -90,28 +94,44 @@ function pickResult(path: string) {
   emit("navigate", path);
 }
 function searchKey(event: KeyboardEvent) {
-  if (event.key === "ArrowDown") {
+  if (event.isComposing) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
-    activeIndex.value = Math.min(
-      activeIndex.value + 1,
-      results.value.length - 1,
+    if (!results.value.length) return;
+    activeIndex.value = Math.max(
+      0,
+      Math.min(
+        activeIndex.value + (event.key === "ArrowDown" ? 1 : -1),
+        results.value.length - 1,
+      ),
     );
-  } else if (event.key === "ArrowUp") {
-    event.preventDefault();
-    activeIndex.value = Math.max(activeIndex.value - 1, 0);
+    searchList.value?.children[activeIndex.value]?.scrollIntoView?.({
+      block: "nearest",
+    });
   } else if (event.key === "Enter") {
     event.preventDefault();
     const hit = results.value[activeIndex.value];
     if (hit) pickResult(hit.path);
-  } else if (event.key === "Escape") {
+  }
+}
+function searchDialogKey(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  if (event.key === "Escape") {
     event.preventDefault();
     closeSearch();
+  } else if (event.key === "Tab") {
+    event.preventDefault();
+    (document.activeElement === searchInput.value
+      ? searchClose.value
+      : searchInput.value
+    )?.focus();
   }
 }
 
 const avatarOpen = ref(false);
 const avatarButton = ref<HTMLButtonElement | null>(null);
 const avatarMenu = ref<HTMLElement | null>(null);
+const offersFullscreen = document.fullscreenEnabled;
 function toggleAvatar() {
   avatarOpen.value = !avatarOpen.value;
 }
@@ -137,6 +157,11 @@ function onDocumentPointer(event: PointerEvent) {
 }
 function onKeydown(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    if (
+      !searchOpen.value &&
+      document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')
+    )
+      return;
     event.preventDefault();
     if (searchOpen.value) closeSearch();
     else void openSearch();
@@ -161,7 +186,8 @@ onBeforeUnmount(() => {
         ref="searchTrigger"
         type="button"
         class="search-trigger"
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
+        aria-label="搜索菜单"
         :aria-expanded="searchOpen"
         @click="searchOpen ? closeSearch() : openSearch()"
       >
@@ -178,6 +204,7 @@ onBeforeUnmount(() => {
           role="dialog"
           aria-modal="true"
           aria-label="菜单搜索"
+          @keydown="searchDialogKey"
         >
           <div class="search-field">
             <ShellIcon name="search" /><input
@@ -190,11 +217,23 @@ onBeforeUnmount(() => {
               role="combobox"
               aria-expanded="true"
               aria-controls="topbar-search-list"
+              :aria-activedescendant="
+                results.length ? 'topbar-option-' + activeIndex : undefined
+              "
               @keydown="searchKey"
-            /><span class="search-kbd">Esc</span>
+            /><button
+              type="button"
+              ref="searchClose"
+              class="icon-button"
+              aria-label="关闭搜索"
+              @click="closeSearch"
+            >
+              <ShellIcon name="close" />
+            </button>
           </div>
           <ul
-            v-if="results.length"
+            v-show="results.length"
+            ref="searchList"
             id="topbar-search-list"
             class="search-list"
             role="listbox"
@@ -202,6 +241,7 @@ onBeforeUnmount(() => {
             <li
               v-for="(entry, index) in results"
               :key="entry.path"
+              :id="'topbar-option-' + index"
               class="search-item"
               :class="{ active: index === activeIndex }"
               role="option"
@@ -210,10 +250,16 @@ onBeforeUnmount(() => {
               @click="pickResult(entry.path)"
             >
               <span class="search-item-title">{{ entry.title }}</span>
-              <span class="search-item-trail">{{ entry.trail }}</span>
+              <span
+                v-if="entry.trail !== entry.title"
+                class="search-item-trail"
+                >{{ entry.trail }}</span
+              >
             </li>
           </ul>
-          <p v-else class="search-empty">未找到相关菜单</p>
+          <p v-if="!results.length" class="search-empty" role="status">
+            未找到相关菜单
+          </p>
         </div>
       </div>
     </div>
@@ -250,6 +296,18 @@ onBeforeUnmount(() => {
       </button>
       <div v-if="avatarOpen" ref="avatarMenu" class="avatar-menu" role="menu">
         <p class="avatar-name">{{ displayName }}</p>
+        <button
+          v-if="area === 'merchant' && offersFullscreen"
+          type="button"
+          class="avatar-item merchant-mobile-fullscreen"
+          role="menuitem"
+          @click="
+            closeAvatar();
+            toggleFullscreen();
+          "
+        >
+          <ShellIcon name="fullscreen" />切换全屏
+        </button>
         <button
           type="button"
           class="avatar-item"

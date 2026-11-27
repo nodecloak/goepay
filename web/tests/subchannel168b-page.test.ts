@@ -342,6 +342,7 @@ it("can stop an enabled original child when its parent is unavailable", async ()
   ) as HTMLInputElement;
   expect(stop).not.toBeNull();
   expect(stop.disabled).toBe(false);
+  expect(stop.checked).toBe(true);
   stop.checked = false;
   stop.dispatchEvent(new Event("change", { bubbles: true }));
   await flushPromises();

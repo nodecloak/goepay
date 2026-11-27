@@ -14,6 +14,7 @@ const busy = ref(false),
   url = ref(""),
   expires = ref(""),
   qr = ref("");
+const linkField = ref<HTMLInputElement | null>(null);
 let generation = 0,
   alive = true,
   controller: AbortController | undefined;
@@ -75,6 +76,8 @@ async function copy() {
     await navigator.clipboard.writeText(url.value);
     notice.value = "收款链接已复制";
   } catch {
+    linkField.value?.focus();
+    linkField.value?.select();
     error.value = "无法访问剪贴板，请手动复制收款链接";
   }
 }
@@ -102,7 +105,13 @@ onBeforeUnmount(() => {
     <button :disabled="busy" @click="generate">
       {{ busy ? "正在生成…" : "生成收款链接" }}</button
     ><template v-if="url"
-      ><label>收款链接<input :value="url" readonly autocomplete="off" /></label>
+      ><label
+        >收款链接<input
+          ref="linkField"
+          :value="url"
+          readonly
+          autocomplete="off"
+      /></label>
       <p class="muted">
         {{ expires ? "有效期至 " + expires : "长期有效，停用后失效" }}
       </p>
@@ -110,7 +119,6 @@ onBeforeUnmount(() => {
         v-if="qr"
         :src="qr"
         width="280"
-        style="height: auto; max-width: 100%"
         alt="聚合收款二维码"
         class="collection-qr"
       />
@@ -122,3 +130,14 @@ onBeforeUnmount(() => {
     >
   </section>
 </template>
+<style scoped>
+.collection-qr {
+  margin-inline: auto;
+}
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+</style>

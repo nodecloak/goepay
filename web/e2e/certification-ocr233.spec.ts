@@ -471,45 +471,58 @@ test("merchant reset requires confirmation and reopens an empty form", async ({
   expect(writes.at(-1)?.path).toMatch(/\/reset$/);
 });
 
-test("OCR uploads only after consent and explicit confirmation, then requires result review", async ({
-  page,
-}) => {
-  const { writes } = await fixture(page, "merchant"),
-    ocr = page.getByRole("region", { name: "证照OCR识别", exact: true });
-  await ocr.getByLabel("证照图片", { exact: true }).setInputFiles({
-    name: "synthetic233.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAQAAAC1+jfqAAAAE0lEQVR42mP8z8AARMAgYBgG0QEAWnABHb5FfnAAAAAASUVORK5CYII=",
-      "base64",
-    ),
+for (const doc of ["身份证人像面", "营业执照"]) {
+  test(`OCR requires consent and offers prefill only for eligible certification fields · ${doc}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { writes } = await fixture(page, "merchant"),
+      ocr = page.getByRole("region", { name: "证照OCR识别", exact: true });
+    await choose(page, "证照类型", doc);
+    await ocr.getByLabel("证照图片", { exact: true }).setInputFiles({
+      name: "synthetic233.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAQAAAC1+jfqAAAAE0lEQVR42mP8z8AARMAgYBgG0QEAWnABHb5FfnAAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+    expect(writes).toHaveLength(0);
+    await ocr
+      .getByLabel("同意将所选证照发送至OCR服务商识别", { exact: true })
+      .check();
+    await ocr.getByRole("button", { name: "识别证照", exact: true }).click();
+    expect(writes).toHaveLength(0);
+    await page
+      .getByRole("dialog", { name: "确认识别证照", exact: true })
+      .getByRole("button", { name: "确认识别", exact: true })
+      .click();
+    await expect(
+      ocr.getByText("识别结果，请核对", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel("真实姓名", { exact: true })).toHaveValue("");
+    if (doc === "营业执照") {
+      await expect(
+        ocr.getByRole("button", { name: "已核对，预填认证表单" }),
+      ).toHaveCount(0);
+      await expect(ocr.getByText(/仅供核对/)).toBeVisible();
+      expect(writes).toHaveLength(1);
+      return;
+    }
+    await ocr
+      .getByRole("button", { name: "已核对，预填认证表单", exact: true })
+      .click();
+    await expect(page.getByLabel("真实姓名", { exact: true })).toHaveValue(
+      "测试人员",
+    );
+    await expect(page.locator(".certification-form legend")).toBeFocused();
+    expect(writes).toHaveLength(1);
+    expect(writes[0].path).toMatch(/\/account\/ocr$/);
+    await expect(
+      page.getByLabel("同意实名认证及成功扣费", { exact: true }),
+    ).not.toBeChecked();
   });
-  expect(writes).toHaveLength(0);
-  await ocr
-    .getByLabel("同意将所选证照发送至OCR服务商识别", { exact: true })
-    .check();
-  await ocr.getByRole("button", { name: "识别证照", exact: true }).click();
-  expect(writes).toHaveLength(0);
-  await page
-    .getByRole("dialog", { name: "确认识别证照", exact: true })
-    .getByRole("button", { name: "确认识别", exact: true })
-    .click();
-  await expect(
-    ocr.getByText("识别结果，请核对", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByLabel("真实姓名", { exact: true })).toHaveValue("");
-  await ocr
-    .getByRole("button", { name: "已核对，预填认证表单", exact: true })
-    .click();
-  await expect(page.getByLabel("真实姓名", { exact: true })).toHaveValue(
-    "测试人员",
-  );
-  expect(writes).toHaveLength(1);
-  expect(writes[0].path).toMatch(/\/account\/ocr$/);
-  await expect(
-    page.getByLabel("同意实名认证及成功扣费", { exact: true }),
-  ).not.toBeChecked();
-});
+}
 
 test("corporate fields and six document types remain usable on a narrow screen", async ({
   page,

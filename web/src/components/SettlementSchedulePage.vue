@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, onMounted, onBeforeUnmount } from "vue";
+import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import { ApiClient } from "../api";
 import { readSettlementRecipient } from "../settlement-recipient";
 import type { SettlementSchedulePrefs } from "../settlement-plans";
@@ -23,21 +23,29 @@ const bound = computed(
     current.value.recipient.state === "configured" &&
     current.value.recipient_config_id === current.value.recipient.config_id,
 );
+const changed = computed(
+  () =>
+    current.value &&
+    (enabled.value !== current.value.enabled ||
+      (enabled.value && !bound.value)),
+);
 let active = true,
   controller: AbortController | undefined,
   frozen: Record<string, unknown> | null = null;
 const allowed = () => props.client.area === "merchant" && props.ownSession;
 async function load() {
+  controller?.abort();
+  current.value = null;
+  frozen = null;
+  confirming.value = false;
+  busy.value = false;
+  loading.value = false;
   if (!allowed() || !active) {
     error.value = "仅商户本人会话可设置参与";
     return;
   }
-  controller?.abort();
   const c = new AbortController();
   controller = c;
-  current.value = null;
-  frozen = null;
-  confirming.value = false;
   loading.value = true;
   error.value = "";
   try {
@@ -54,7 +62,7 @@ async function load() {
     )
       throw new Error("参与或收款配置版本不匹配，请刷新页面后核对");
     current.value = { ...p, recipient };
-    enabled.value = p.enabled && p.recipient_config_id === recipient.config_id;
+    enabled.value = p.enabled && bound.value;
     uncertain.value = false;
   } catch (e) {
     if (active && !c.signal.aborted)
@@ -64,7 +72,14 @@ async function load() {
   }
 }
 function review() {
-  if (!current.value || busy.value || uncertain.value || !allowed()) return;
+  if (
+    !current.value ||
+    !changed.value ||
+    busy.value ||
+    uncertain.value ||
+    !allowed()
+  )
+    return;
   if (enabled.value && current.value.recipient.state !== "configured") {
     error.value = "请先保存当前可用的结算收款配置";
     return;
@@ -95,28 +110,41 @@ async function save() {
   busy.value = true;
   confirming.value = false;
   error.value = "";
-  const body = frozen;
+  const body = frozen,
+    signal = controller?.signal;
   frozen = null;
   try {
     await props.client.request("/account/settlement-schedule", {
       method: "PUT",
       body,
-      signal: controller?.signal,
+      signal,
     });
-    if (!active) return;
+    if (!active || signal?.aborted) return;
     notice.value = "参与设置已保存。计划生成的申请仍需平台审批和出款。";
     await load();
   } catch (e) {
-    if (active) {
+    if (active && !signal?.aborted) {
       uncertain.value = true;
       error.value = e instanceof Error ? e.message : "保存结果未知";
       notice.value = "不会自动重试，请刷新页面后核对。";
     }
   } finally {
-    if (active) busy.value = false;
+    if (active && !signal?.aborted) busy.value = false;
   }
 }
-onMounted(load);
+watch(
+  () => [
+    props.client,
+    props.client.area,
+    props.client.csrfToken,
+    props.ownSession,
+  ],
+  () => {
+    notice.value = "";
+    void load();
+  },
+  { immediate: true, flush: "sync" },
+);
 onBeforeUnmount(() => {
   active = false;
   controller?.abort();
@@ -149,11 +177,20 @@ onBeforeUnmount(() => {
           <KitSwitch
             v-model="enabled"
             label="同意参与计划生成"
-            :disabled="busy || confirming || uncertain"
+            :disabled="
+              busy ||
+              confirming ||
+              uncertain ||
+              current.recipient.state !== 'configured'
+            "
           />
+          <p v-if="current.recipient.state !== 'configured'" class="muted">
+            请先在<a href="/merchant/settle/settings">结算设置</a
+            >保存可用的收款账号，再开启自动结算。
+          </p>
           <button
             ref="reviewButton"
-            :disabled="busy || confirming || uncertain"
+            :disabled="busy || confirming || uncertain || !changed"
             class="pa-btn pa-btn--primary"
             type="button"
             @click="review"
@@ -182,21 +219,33 @@ onBeforeUnmount(() => {
               <dt>姓名</dt>
               <dd>{{ current.recipient.name_masked || "未配置" }}</dd>
             </div>
-            <div>
-              <dt>收款配置版本</dt>
-              <dd>{{ current.recipient.config_id }}</dd>
-            </div>
-            <div>
-              <dt>已绑定版本</dt>
-              <dd>{{ current.recipient_config_id }}</dd>
-            </div>
-            <div>
-              <dt>参与修订</dt>
-              <dd>{{ current.revision }}</dd>
-            </div>
           </dl>
-          <p v-if="current.enabled && !bound" class="schedule-rebind">
-            收款配置已变化或尚未绑定。请核对上方账号并重新确认。
+          <details class="schedule-versions">
+            <summary>查看配置版本</summary>
+            <dl>
+              <div>
+                <dt>收款配置版本</dt>
+                <dd>{{ current.recipient.config_id }}</dd>
+              </div>
+              <div>
+                <dt>已绑定版本</dt>
+                <dd>{{ current.recipient_config_id }}</dd>
+              </div>
+              <div>
+                <dt>参与修订</dt>
+                <dd>{{ current.revision }}</dd>
+              </div>
+            </dl>
+          </details>
+          <p
+            v-if="
+              current.enabled &&
+              !bound &&
+              current.recipient.state === 'configured'
+            "
+            class="schedule-rebind"
+          >
+            收款账号已变更。要继续参与，请核对账号并重新开启参与开关。
           </p>
         </div>
       </div>
@@ -207,10 +256,11 @@ onBeforeUnmount(() => {
         @keydown.esc.stop="cancelReview"
       >
         <h2>{{ enabled ? "确认参与自动结算" : "确认停止参与" }}</h2>
-        <p>
-          当前收款配置版本 {{ current.recipient.config_id }}，参与修订
-          {{ current.revision }}。保存后仅更新参与授权。
+        <p v-if="enabled">
+          后续计划将使用收款账号
+          {{ current.recipient.account_masked }}，请核对后保存。
         </p>
+        <p v-else>保存后，平台的后续计划将不再为你生成自动结算申请。</p>
         <div class="toolbar-actions">
           <button
             ref="cancelButton"
@@ -289,6 +339,14 @@ onBeforeUnmount(() => {
 .schedule-rebind {
   margin-bottom: 0;
   color: var(--warning-text);
+}
+.schedule-versions {
+  margin-block-start: var(--space-4);
+}
+.schedule-versions summary {
+  width: fit-content;
+  color: var(--primary-text);
+  cursor: pointer;
 }
 .schedule-confirm {
   margin-top: var(--space-4);

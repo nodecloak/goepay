@@ -109,6 +109,9 @@ test("batch prepare is separate from execute and lost response recovers original
     external,
   );
   await expect(
+    page.getByRole("button", { name: "重置", exact: true }),
+  ).toBeDisabled();
+  await expect(
     page.getByRole("button", { name: "新建批量付款", exact: true }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "查询", exact: true }).click();

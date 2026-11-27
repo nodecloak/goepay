@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import ComplaintsPage from "../src/components/ComplaintsPage.vue";
 import KitModal from "../src/components/KitModal.vue";
-import { ApiClient } from "../src/api";
+import { ApiClient, ApiError } from "../src/api";
 
 // Pro 交易投诉 parity across the four views (admin 投诉记录/投诉统计/同步任务,
 // merchant 投诉记录), built on the design kit over the existing complaints
@@ -131,6 +131,46 @@ it("does not reopen a complaint drawer when a closed detail read completes", asy
   resolveDetail(complaint);
   await flushPromises();
   expect(w.findComponent(KitModal).exists()).toBe(false);
+  w.unmount();
+});
+
+it.each([new ApiError("not found", 404, -1), new Error("读取投诉详情失败")])(
+  "withdraws merchant actions if the full complaint cannot be read",
+  async (failure) => {
+    const request = listRequest((path) => {
+      if (path === "/complaints133/12") throw failure;
+    });
+    const w = render(request, "merchant", "/complain");
+    await flushPromises();
+    await w.get('[data-action="detail"]').trigger("click");
+    await flushPromises();
+    expect(w.findComponent(KitModal).exists()).toBe(false);
+    expect(w.get('[role="alert"]').text()).toContain("投诉");
+    expect(
+      request.mock.calls.some(([, options]) => options?.method === "POST"),
+    ).toBe(false);
+    w.unmount();
+  },
+);
+
+it("keeps the latest merchant complaint query when an older list resolves later", async () => {
+  let resolveOriginal!: (value: unknown) => void;
+  const original = new Promise((resolve) => {
+    resolveOriginal = resolve;
+  });
+  let reads = 0;
+  const request = listRequest((path) => {
+    if (path.startsWith("/complaints133?")) {
+      return ++reads === 1 ? original : { items: [complaint], total: 1 };
+    }
+  });
+  const w = render(request, "merchant", "/complain");
+  await w.get("form.pa-filter").trigger("reset");
+  await flushPromises();
+  expect(w.get("tbody").text()).toContain(complaint.trade_no);
+  resolveOriginal({ items: [], total: 0 });
+  await flushPromises();
+  expect(w.get("tbody").text()).toContain(complaint.trade_no);
   w.unmount();
 });
 

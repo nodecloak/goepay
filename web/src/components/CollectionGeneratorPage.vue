@@ -9,7 +9,14 @@ type GeneratorIntent = {
 const generatorIntents = new WeakMap<object, Map<string, GeneratorIntent>>();
 </script>
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import {
+  ref,
+  computed,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+  watch,
+} from "vue";
 import QRCode from "qrcode";
 import { ApiClient, ApiError, validAmount } from "../api";
 import { safePaymentUrl } from "../commerce";
@@ -70,6 +77,8 @@ const name = ref(""),
   codenameCustomized = ref(false),
   unknown = ref(false);
 const initialCSRF = props.client.csrfToken;
+const resultLink = ref<HTMLInputElement | null>(null);
+let codenameController: AbortController | undefined;
 let intents = generatorIntents.get(props.client);
 if (!intents) {
   intents = new Map();
@@ -340,6 +349,8 @@ async function copy() {
     await navigator.clipboard.writeText(resultURL.value);
     notice.value = "收款链接已复制";
   } catch {
+    resultLink.value?.focus();
+    resultLink.value?.select();
     error.value = "无法访问剪贴板，请手动复制链接";
   }
 }
@@ -354,22 +365,35 @@ function download() {
 // aggregate-code name, prefilled on the next visit. Empty clears it.
 async function saveCodename() {
   if (savingCodename.value || !canWrite.value || !setupReady.value) return;
+  const submitted = name.value.trim();
+  const c = new AbortController();
+  codenameController = c;
   savingCodename.value = true;
   error.value = "";
+  notice.value = "";
   try {
     const out = await props.client.request<{ default_codename: string }>(
       "/collection-generator",
-      { method: "PATCH", body: { recipient_name: name.value.trim() } },
+      {
+        method: "PATCH",
+        body: { recipient_name: submitted },
+        signal: c.signal,
+      },
     );
-    if (!alive) return;
+    if (c.signal.aborted) return;
     defaultCodename.value = out.default_codename;
-    codenameCustomized.value = name.value.trim() !== "";
-    notice.value = "默认收款名称已保存";
+    codenameCustomized.value = submitted !== "";
+    if (!submitted && !name.value.trim()) {
+      name.value = out.default_codename;
+      await nextTick();
+      if (c.signal.aborted) return;
+    }
+    notice.value = submitted ? "默认收款名称已保存" : "已恢复使用商户名称";
   } catch (e) {
-    if (alive)
+    if (!c.signal.aborted)
       error.value = e instanceof Error ? e.message : "默认名称保存失败";
   } finally {
-    if (alive) savingCodename.value = false;
+    if (!c.signal.aborted) savingCodename.value = false;
   }
 }
 onMounted(load);
@@ -378,6 +402,8 @@ watch(
   () => {
     epoch++;
     controller?.abort();
+    codenameController?.abort();
+    savingCodename.value = false;
     clearResult();
     busy.value = false;
     loading.value = false;
@@ -390,6 +416,7 @@ onBeforeUnmount(() => {
   epoch++;
   renderEpoch++;
   controller?.abort();
+  codenameController?.abort();
   renderController?.abort();
 });
 </script>
@@ -428,10 +455,20 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="link-button"
-              :disabled="savingCodename || !canWrite"
+              :disabled="
+                savingCodename ||
+                !canWrite ||
+                (!name.trim() && !codenameCustomized)
+              "
               @click="saveCodename"
             >
-              保存为默认
+              {{
+                savingCodename
+                  ? "正在保存…"
+                  : !name.trim() && codenameCustomized
+                    ? "恢复商户名称"
+                    : "保存为默认"
+              }}
             </button>
           </p>
           <KitField label="选择域名" required>
@@ -497,7 +534,12 @@ onBeforeUnmount(() => {
         </div>
         <template v-if="resultURL">
           <KitField label="收款链接">
-            <input :value="resultURL" readonly autocomplete="off" />
+            <input
+              ref="resultLink"
+              :value="resultURL"
+              readonly
+              autocomplete="off"
+            />
           </KitField>
           <div class="generator-result-actions">
             <button type="button" :disabled="!qr" @click="download">

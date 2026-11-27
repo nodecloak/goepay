@@ -63,13 +63,20 @@ for (const width of [1280, 375]) {
       await expect(payment).toHaveCount(1);
       await expect(from).toHaveCount(1);
       await expect(to).toHaveCount(1);
+      const channel = page.getByLabel("通道 ID 筛选", { exact: true });
+      await channel.fill("7");
       await page.getByRole("button", { name: "收起", exact: true }).click();
+      await expect(
+        page.getByText("已收起 1 项筛选条件", { exact: true }),
+      ).toBeVisible();
+      await expect(channel).toHaveCount(0);
       if (kind === "orders") await expect(payment).toContainText("支付宝");
       else {
         await expect(from).toHaveValue("2026-10-01");
         await expect(to).toHaveValue("2026-10-12");
       }
       await page.getByRole("button", { name: "重置", exact: true }).click();
+      await expect(page.getByText(/已收起 .* 项筛选条件/)).toHaveCount(0);
       await expect
         .poll(() => Object.fromEntries(queries.at(-1)!.searchParams))
         .toEqual({ page: "1", limit: "20" });

@@ -29,6 +29,7 @@ const props = defineProps<{
   adminOrders?: boolean;
   merchantOrders?: boolean;
   merchantList?: boolean;
+  stacked?: boolean;
   orderActionsDisabled?: boolean;
   selectable?: boolean;
   selectedTrades?: string[];
@@ -150,7 +151,7 @@ function refunded(row: Record<string, unknown>): boolean {
 <template>
   <MerchantRecords
     class="table-scroll"
-    :stacked="merchantList === true"
+    :stacked="merchantList === true || stacked === true"
     :class="{
       'trade-table': orders || refunds,
       'order-table': orders,
@@ -262,9 +263,12 @@ function refunded(row: Record<string, unknown>): boolean {
             v-for="c in visibleColumns"
             :key="c.key"
             role="cell"
-            :data-cell-label="merchantList ? columnLabel(c) : undefined"
+            :data-cell-label="
+              merchantList || stacked ? columnLabel(c) : undefined
+            "
             :data-cell-wide="
-              merchantList && ['trade_no', 'refund_no'].includes(c.key)
+              (merchantList || stacked) &&
+              ['trade_no', 'refund_no', 'external_no'].includes(c.key)
                 ? ''
                 : undefined
             "
@@ -563,6 +567,13 @@ function refunded(row: Record<string, unknown>): boolean {
 <style scoped>
 .order-mobile-summary {
   display: none;
+}
+@container merchant-records (max-width: 760px) {
+  .merchant-records--stacked td .cell {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 @media (max-width: 640px) {
   .order-table .col-trade_no {

@@ -1,4 +1,41 @@
 import { test, expect } from "@playwright/test";
+
+test("mobile merchant historic settlement keeps the full request number and pending status visible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const id = "mock-long-reference-".repeat(5);
+  await page.route("**/console/v1/**", (route) => {
+    if (route.request().method() !== "GET") return route.abort();
+    const path = new URL(route.request().url()).pathname;
+    const data = path.endsWith("/session")
+      ? { user: { role: "merchant", id: "1000" }, csrf_token: "local" }
+      : path.endsWith("/workflows/settlements")
+        ? {
+            items: [
+              {
+                id: "42",
+                merchant_id: "1000",
+                external_no: id,
+                status: "pending",
+                amount: "1.00",
+              },
+            ],
+            total: 1,
+          }
+        : { items: [], total: 0 };
+    return route.fulfill({ json: { code: 0, data } });
+  });
+  await page.goto("/merchant/settle/list");
+  const number = page.getByRole("cell", { name: id, exact: true });
+  await expect(number).toBeVisible();
+  const row = page.getByRole("row").filter({ has: number });
+  await expect(row).toHaveCSS("display", "grid");
+  await expect(row).not.toContainText("已处理");
+  expect(
+    await number.evaluate((cell) => cell.scrollWidth <= cell.clientWidth + 1),
+  ).toBe(true);
+});
 import {
   settlementListFixture,
   paidSettlementListFixture,

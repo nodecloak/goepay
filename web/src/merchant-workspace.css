@@ -76,6 +76,15 @@ body:has(.workspace[data-area="merchant"]),
   font-weight: 600;
 }
 
+.workspace[data-area="merchant"] .console-sidebar nav,
+.workspace[data-area="merchant"] .search-list {
+  overscroll-behavior: contain;
+}
+
+body:has(.merchant-nav-open, .workspace[data-area="merchant"] .search-menu) {
+  overflow: hidden;
+}
+
 [data-theme="dark"] .workspace[data-area="merchant"] .order-asset-tabs {
   --pa-border: var(--line-control);
   --pa-primary: var(--primary-text);
@@ -89,6 +98,10 @@ body:has(.workspace[data-area="merchant"]),
 
 .merchant-docs-link:hover {
   background: var(--bg-hover);
+}
+
+.workspace[data-area="merchant"] .merchant-mobile-fullscreen {
+  display: none;
 }
 
 .merchant-skip-link {
@@ -256,6 +269,40 @@ body:has(.workspace[data-area="merchant"]),
   .workspace[data-area="merchant"] .mobile-nav {
     width: 44px;
     min-height: 44px;
+  }
+
+  .workspace[data-area="merchant"]
+    :is(
+      .search-trigger,
+      .topbar-tool,
+      .topbar-avatar .avatar,
+      .search-field .icon-button
+    ) {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .workspace[data-area="merchant"] .topbar-tool[aria-label="全屏"] {
+    display: none;
+  }
+
+  .workspace[data-area="merchant"] .merchant-mobile-fullscreen {
+    display: flex;
+  }
+
+  .workspace[data-area="merchant"] .search-scrim {
+    padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-3);
+  }
+
+  .workspace[data-area="merchant"] .search-menu {
+    max-height: calc(100dvh - 2 * var(--space-3));
+  }
+
+  .workspace[data-area="merchant"] .search-item {
+    min-height: 44px;
+    justify-content: center;
   }
 
   .merchant-content {
